@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -118,11 +119,21 @@ class _MyReports implements MyReportsRepository {
   Stream<List<Incident>> watchMine(String uid, {int limit = 50}) => Stream.value(const <Incident>[]);
 }
 
-Widget _app(SessionService session) => MaterialApp(
+class _StreamIncidents implements IncidentRepository {
+  final controller = StreamController<List<Incident>>.broadcast();
+
+  @override
+  Stream<List<Incident>> watchActivePublic({int limit = 150}) => controller.stream;
+
+  @override
+  Future<Uint8List?> loadPhoto(String incidentId) async => null;
+}
+
+Widget _app(SessionService session, {IncidentRepository? incidents}) => MaterialApp(
       home: HomeScreen(
         services: HomeServices(
           session: session,
-          incidents: _NoIncidents(),
+          incidents: incidents ?? _NoIncidents(),
           location: _FixedLocation(),
           reports: ReportService(
             auth: _OkAuth(),
@@ -202,5 +213,59 @@ void main() {
     await tester.tap(find.byTooltip('Dismiss warning'));
     await tester.pump();
     expect(find.textContaining('warning from a moderator'), findsNothing);
+  });
+
+  testWidgets('Radar tab shows unread notification count when new hazards arrive while on another tab and clears on return',
+      (tester) async {
+    final incidents = _StreamIncidents();
+    final session = SessionService(auth: _OkAuth(), profiles: _ProfileRepo());
+    await tester.pumpWidget(_app(session, incidents: incidents));
+    await tester.pump();
+    await tester.pump();
+
+    const first = Incident(
+      id: 'h1',
+      category: 'Pothole',
+      riskLevel: 'Low',
+      aiSummary: 's',
+      latitude: 10.3236,
+      longitude: 123.9322,
+      netVotes: 0,
+    );
+    incidents.controller.add(const [first]);
+    await tester.pump();
+
+    // Switch to My Reports tab.
+    await tester.tap(find.text('My Reports'));
+    await tester.pump();
+
+    // Two new hazards arrive while the user is on My Reports.
+    const second = Incident(
+      id: 'h2',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3236,
+      longitude: 123.9322,
+      netVotes: 0,
+    );
+    const third = Incident(
+      id: 'h3',
+      category: 'Flooding',
+      riskLevel: 'Medium',
+      aiSummary: 's',
+      latitude: 10.3236,
+      longitude: 123.9322,
+      netVotes: 0,
+    );
+    incidents.controller.add(const [first, second, third]);
+    await tester.pump();
+
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-radar')), matching: find.text('2')), findsOneWidget);
+
+    // Returning to Radar clears the unread count badge.
+    await tester.tap(find.text('Radar'));
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-radar')), matching: find.text('2')), findsNothing);
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/incident.dart';
 import '../../models/user_profile.dart';
 import '../../services/photo_service.dart';
 import '../../services/report_limit_policy.dart';
@@ -13,6 +14,7 @@ import '../account/name_dialog.dart';
 import '../account/photo_actions.dart';
 import '../common/app_logo.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/user_avatar.dart';
 import '../dispatch/analytics_screen.dart';
@@ -54,6 +56,14 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<UserProfile>? _profileSub;
   String? _watchedUid;
 
+  /// Live subscription to public incidents so the Radar tab can show an unread count
+  /// badge when new reports arrive while the user is on another tab.
+  StreamSubscription<List<Incident>>? _radarSub;
+  List<Incident> _radarLatest = const [];
+  Set<String>? _radarSeenIds;
+  int _radarUnreadCount = 0;
+  bool _radarUrgent = false;
+
   /// True while the name dialog is open, so two triggers never stack two dialogs.
   bool _askingName = false;
 
@@ -72,7 +82,46 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _profileSub?.cancel();
+    _radarSub?.cancel();
     super.dispose();
+  }
+
+  void _watchRadar() {
+    if (_radarSub != null) return;
+    _radarSub = _s.incidents.watchActivePublic().listen(
+      (incidents) {
+        if (!mounted) return;
+        _radarLatest = incidents;
+        if (_radarSeenIds == null || _tab == 0) {
+          _radarSeenIds = {for (final i in incidents) i.id};
+          if (_radarUnreadCount != 0 || _radarUrgent) {
+            setState(() {
+              _radarUnreadCount = 0;
+              _radarUrgent = false;
+            });
+          }
+          return;
+        }
+        final unseen = [for (final i in incidents) if (!_radarSeenIds!.contains(i.id)) i];
+        final count = unseen.length;
+        final urgent = unseen.any((i) => i.riskLevel == 'High');
+        if (count != _radarUnreadCount || urgent != _radarUrgent) {
+          setState(() {
+            _radarUnreadCount = count;
+            _radarUrgent = urgent;
+          });
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  void _markRadarSeen() {
+    if (_radarLatest.isNotEmpty) {
+      _radarSeenIds = {for (final i in _radarLatest) i.id};
+    }
+    _radarUnreadCount = 0;
+    _radarUrgent = false;
   }
 
   void _watchProfile(UserProfile profile) {
@@ -114,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _afterLoad(UserProfile profile) {
     if (!mounted) return;
     _watchProfile(profile);
+    _watchRadar();
     unawaited(_syncAvatar(profile));
     if (_needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -458,13 +508,25 @@ class _HomeScreenState extends State<HomeScreen> {
       bottom: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (index) {
-          setState(() => _tab = index);
+          setState(() {
+            _tab = index;
+            if (index == 0) _markRadarSeen();
+          });
           // Reload the profile on every tab switch, so a role an admin changed in the
           // console (for example ADMIN) shows up without restarting the app.
           unawaited(_refresh());
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.radar), label: 'Radar'),
+          NavigationDestination(
+            icon: BadgedNavIcon(
+              key: const ValueKey('nav-badge-radar'),
+              icon: const Icon(Icons.radar),
+              count: tab == 0 ? 0 : _radarUnreadCount,
+              urgent: _radarUrgent,
+              semanticLabel: '$_radarUnreadCount new hazards on Radar',
+            ),
+            label: 'Radar',
+          ),
           const NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Reports'),
           if (showDispatch) const NavigationDestination(icon: Icon(Icons.engineering_outlined), label: 'Dispatch'),
           const NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
