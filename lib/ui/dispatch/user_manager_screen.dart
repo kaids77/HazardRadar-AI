@@ -9,6 +9,7 @@ import '../../services/moderation_policy.dart';
 import '../../services/user_admin_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -125,6 +126,10 @@ class _UserManagerScreenState extends State<UserManagerScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+              if (TabBadgeTracker.flaggedUsersCount(all) > 0) ...[
+                _FlaggedUsersReminder(count: TabBadgeTracker.flaggedUsersCount(all)),
+                const SizedBox(height: 10),
+              ],
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -185,6 +190,15 @@ class _UserRow extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (user.reportsRemoved > 0) ...[
+              CountBadge(
+                key: ValueKey('user-removed-badge-${user.uid}'),
+                count: user.reportsRemoved,
+                urgent: true,
+                semanticLabel: '${user.reportsRemoved} spam reports removed',
+              ),
+              const SizedBox(width: 6),
+            ],
             if (nonActive) ...[
               FlatBadge.outlined(label: user.accountStatus, color: statusColor),
               const SizedBox(width: 6),
@@ -463,7 +477,18 @@ class _ModerationBlock extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Suggested: ${suggestion.title}', style: textTheme.titleSmall),
+                        Row(
+                          children: [
+                            Expanded(child: Text('Suggested: ${suggestion.title}', style: textTheme.titleSmall)),
+                            if (suggestion.isAction)
+                              CountBadge(
+                                key: const ValueKey('moderation-action-badge'),
+                                count: (snapshot.data ?? 0) + user.reportsRemoved,
+                                urgent: true,
+                                semanticLabel: '${(snapshot.data ?? 0) + user.reportsRemoved} flagged reports',
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 4),
                         Text(suggestion.reason),
                         if (failed) const Text('Could not count quarantined reports. Pull down to try again.'),
@@ -478,6 +503,40 @@ class _ModerationBlock extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _FlaggedUsersReminder extends StatelessWidget {
+  const _FlaggedUsersReminder({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      key: const ValueKey('flagged-users-reminder'),
+      decoration: BoxDecoration(
+        color: context.palette.sage,
+        borderRadius: AppTheme.radiusMd,
+        border: Border.all(color: AppColors.riskMedium, width: 1.5),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          CountBadge(count: count, urgent: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              count == 1
+                  ? '1 account has an active warning, suspension, or ban.'
+                  : '$count accounts have an active warning, suspension, or ban.',
+              style: textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

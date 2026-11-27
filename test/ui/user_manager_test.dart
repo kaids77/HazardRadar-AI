@@ -148,6 +148,7 @@ void main() {
     expect(find.text('Quarantined now'), findsOneWidget);
     expect(find.text('Removed as spam'), findsOneWidget);
     expect(find.text('Suggested: Suspend for 7 days'), findsOneWidget);
+    expect(find.byKey(const ValueKey('moderation-action-badge')), findsOneWidget);
     expect(find.text('3 reports quarantined or removed after a warning.'), findsOneWidget);
     expect(find.text('A hint only. The app never warns, suspends, or bans anyone by itself.'), findsOneWidget);
   });
@@ -202,6 +203,8 @@ void main() {
     expect(find.text('Staff (1)'), findsOneWidget);
     expect(find.text('Warned (1)'), findsOneWidget);
     expect(find.text('Suspended / Banned (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('flagged-users-reminder')), findsOneWidget);
+    expect(find.text('2 accounts have an active warning, suspension, or ban.'), findsOneWidget);
 
     await tester.tap(find.text('Staff (1)'));
     await tester.pumpAndSettle();
