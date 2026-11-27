@@ -9,6 +9,7 @@ import '../../services/dispatch_repository.dart';
 import '../../services/user_admin_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import 'dispatch_dialogs.dart';
@@ -207,7 +208,11 @@ class _DispatchQueueScreenState extends State<DispatchQueueScreen> with Reporter
               children: [
                 for (final risk in <String?>[null, ...DispatchPolicy.riskLevels])
                   ChoiceChip(
-                    label: Text(risk ?? 'All'),
+                    label: Text(
+                      risk == null
+                          ? 'All (${open.length})'
+                          : '$risk (${open.where((i) => i.riskLevel == risk).length})',
+                    ),
                     selected: _risk == risk,
                     onSelected: (_) => setState(() {
                       _risk = risk;
@@ -219,7 +224,7 @@ class _DispatchQueueScreenState extends State<DispatchQueueScreen> with Reporter
                   (Incident.statusInProgress, 'In progress'),
                 ])
                   ChoiceChip(
-                    label: Text(statusLabel),
+                    label: Text('$statusLabel (${open.where((i) => i.status == statusKey).length})'),
                     selected: _status == statusKey,
                     onSelected: (selected) => setState(() {
                       _status = selected ? statusKey : null;
@@ -228,6 +233,12 @@ class _DispatchQueueScreenState extends State<DispatchQueueScreen> with Reporter
                   ),
               ],
             ),
+            if (open.any((i) => i.status == Incident.statusActive && i.riskLevel == 'High')) ...[
+              const SizedBox(height: 12),
+              _UrgentQueueReminder(
+                count: open.where((i) => i.status == Incident.statusActive && i.riskLevel == 'High').length,
+              ),
+            ],
             const SizedBox(height: 12),
             if (snapshot.hasError)
               const FeedbackMessage.error('Could not load the queue. Pull down to try again.')
@@ -254,6 +265,40 @@ class _DispatchQueueScreenState extends State<DispatchQueueScreen> with Reporter
           ),
         );
       },
+    );
+  }
+}
+
+class _UrgentQueueReminder extends StatelessWidget {
+  const _UrgentQueueReminder({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      key: const ValueKey('urgent-queue-reminder'),
+      decoration: BoxDecoration(
+        color: context.palette.sage,
+        borderRadius: AppTheme.radiusMd,
+        border: Border.all(color: AppColors.riskHigh, width: 1.5),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          CountBadge(count: count, urgent: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              count == 1
+                  ? '1 High-risk report is waiting for a crew to start work.'
+                  : '$count High-risk reports are waiting for a crew to start work.',
+              style: textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -11,6 +11,7 @@ import '../../services/moderation_repository.dart';
 import '../../services/user_admin_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -170,7 +171,20 @@ class _QuarantineScreenState extends State<QuarantineScreen> with ReporterLookup
               ),
               const SizedBox(height: 16),
             ],
-            Text('Quarantined reports (${items.length})', style: textTheme.titleMedium),
+            Row(
+              children: [
+                Text('Quarantined reports (${items.length})', style: textTheme.titleMedium),
+                if (items.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  CountBadge(
+                    key: const ValueKey('quarantine-header-badge'),
+                    count: items.length,
+                    urgent: true,
+                    semanticLabel: '${items.length} quarantined reports awaiting review',
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 8),
             if (snapshot.hasError)
               const FeedbackMessage.error('Could not load the quarantine queue. Pull down to try again.')

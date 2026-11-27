@@ -200,7 +200,10 @@ void main() {
   testWidgets('the risk filter narrows the queue', (tester) async {
     await _pump(tester, [_i('a', 'High'), _i('m', 'Medium')]);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium'));
+    expect(find.byKey(const ValueKey('urgent-queue-reminder')), findsOneWidget);
+    expect(find.text('1 High-risk report is waiting for a crew to start work.'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium (1)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Summary m'), findsOneWidget);
@@ -213,12 +216,12 @@ void main() {
       _i('p2', 'Medium', status: 'IN_PROGRESS'),
     ]);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Summary p2'), findsOneWidget);
     expect(find.text('Summary a1'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Summary a1'), findsOneWidget);
 

@@ -95,6 +95,7 @@ void main() {
     final repo = await _pump(tester, _dispatcher);
 
     expect(find.text('Quarantined reports (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quarantine-header-badge')), findsOneWidget);
     expect(find.text('Photo storage (Firestore free tier)'), findsNothing);
     expect(find.text('Permanently purge'), findsNothing);
 
