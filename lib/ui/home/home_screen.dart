@@ -604,6 +604,17 @@ class _HomeScreenState extends State<HomeScreen> {
           dispatch: dispatch,
           users: _s.userAdmin,
           avatars: _s.avatars,
+          queueCount: _dispatchQueueCount,
+          queueUrgent: _dispatchUrgentCount > 0,
+          tabCounts: {
+            'Quarantine': _quarantineCount,
+            'Users': _flaggedUsersCount,
+            'Analytics': _dispatchUrgentCount,
+          },
+          urgentTabs: {
+            if (_quarantineCount > 0) 'Quarantine',
+            if (_dispatchUrgentCount > 0) 'Analytics',
+          },
           staffTabs: [
             if (_s.moderation case final moderation?)
               (

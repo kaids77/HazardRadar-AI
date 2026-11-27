@@ -253,4 +253,35 @@ void main() {
     expect(find.text('Verified'), findsOneWidget);
     expect(find.textContaining('+4 votes'), findsOneWidget);
   });
+
+  testWidgets('DispatchScreen renders notification count pills on Queue, Quarantine, Users, and Analytics sub-tabs',
+      (tester) async {
+    const admin = UserProfile(uid: 'adm', role: 'ADMIN', tier: 5, accountStatus: 'ACTIVE');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: DispatchScreen(
+            profile: admin,
+            dispatch: _Repo([_i('a', 'High')]),
+            queueCount: 5,
+            queueUrgent: true,
+            tabCounts: const {'Quarantine': 2, 'Users': 3, 'Analytics': 1},
+            urgentTabs: const {'Quarantine', 'Analytics'},
+            staffTabs: const [('Quarantine', SizedBox())],
+            adminTabs: const [('Users', SizedBox()), ('Analytics', SizedBox())],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('subtab-badge-Queue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Quarantine')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Users')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Analytics')), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+  });
 }
