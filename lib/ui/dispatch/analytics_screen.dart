@@ -8,6 +8,7 @@ import '../../services/analytics.dart';
 import '../../services/moderation_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import 'storage_meter.dart';
@@ -130,7 +131,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           const SizedBox(height: 8),
           _CategoryBar(counts: data.categoryCounts),
           const SizedBox(height: 16),
-          Text('Hotspots (open reports per 1 km cell)', style: textTheme.titleMedium),
+          Row(
+            children: [
+              Text('Hotspots (open reports per 1 km cell)', style: textTheme.titleMedium),
+              if (data.hotspots.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                CountBadge(
+                  key: const ValueKey('analytics-hotspots-badge'),
+                  count: data.hotspots.length,
+                  urgent: data.activeHigh > 0,
+                  semanticLabel: '${data.hotspots.length} active hotspot cells',
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 4),
           if (data.hotspots.isEmpty)
             Text('No open reports.', style: textTheme.bodySmall)
@@ -147,7 +161,19 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             PaginationBar(page: hotspots, onPageChanged: (next) => setState(() => _page = next)),
           ],
           const SizedBox(height: 16),
-          Text('AI health', style: textTheme.titleMedium),
+          Row(
+            children: [
+              Text('AI health', style: textTheme.titleMedium),
+              if (data.total > 0 && data.aiProcessedShare < 1.0) ...[
+                const SizedBox(width: 8),
+                CountBadge(
+                  key: const ValueKey('analytics-ai-fallback-badge'),
+                  count: data.total - (data.aiProcessedShare * data.total).round(),
+                  semanticLabel: '${data.total - (data.aiProcessedShare * data.total).round()} offline-triaged reports',
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),

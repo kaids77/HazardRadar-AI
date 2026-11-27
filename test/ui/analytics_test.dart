@@ -106,6 +106,8 @@ void main() {
     expect(find.text('40.0%'), findsOneWidget);
     expect(find.text('3.0 h'), findsOneWidget);
     expect(find.textContaining('1. wdu3yz · 2 open'), findsOneWidget);
+    expect(find.byKey(const ValueKey('analytics-hotspots-badge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('analytics-ai-fallback-badge')), findsOneWidget);
     expect(find.textContaining('83% of reports classified by Radar AI'), findsOneWidget);
   });
 }
