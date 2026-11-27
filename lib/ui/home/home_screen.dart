@@ -64,6 +64,15 @@ class _HomeScreenState extends State<HomeScreen> {
   int _radarUnreadCount = 0;
   bool _radarUrgent = false;
 
+  /// Live subscription to the user's own reports so the My Reports tab shows a
+  /// notification badge whenever a report's status/crew/note changes (plus a reminder
+  /// if a Level 3+ Sentinel has not chosen a focus badge yet).
+  StreamSubscription<List<Incident>>? _myReportsSub;
+  String? _myReportsUid;
+  List<Incident> _myReportsLatest = const [];
+  Map<String, String>? _myReportsSeenSignatures;
+  Set<String> _updatedReportIds = const {};
+
   /// True while the name dialog is open, so two triggers never stack two dialogs.
   bool _askingName = false;
 
@@ -83,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _profileSub?.cancel();
     _radarSub?.cancel();
+    _myReportsSub?.cancel();
     super.dispose();
   }
 
@@ -122,6 +132,59 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     _radarUnreadCount = 0;
     _radarUrgent = false;
+  }
+
+  void _watchMyReports(UserProfile profile) {
+    if (_myReportsUid == profile.uid && _myReportsSub != null) return;
+    _myReportsSub?.cancel();
+    _myReportsUid = profile.uid;
+    _myReportsSeenSignatures = null;
+    _updatedReportIds = const {};
+    _myReportsLatest = const [];
+    _myReportsSub = _s.myReports.watchMine(profile.uid).listen(
+      (reports) {
+        if (!mounted) return;
+        _myReportsLatest = reports;
+        if (_myReportsSeenSignatures == null) {
+          _myReportsSeenSignatures = TabBadgeTracker.snapshotReportSignatures(reports);
+          return;
+        }
+        final updated = <String>{};
+        for (final report in reports) {
+          final prev = _myReportsSeenSignatures![report.id];
+          if (prev != null && prev != TabBadgeTracker.reportSignature(report)) {
+            updated.add(report.id);
+          }
+        }
+        // Record any newly filed reports in the baseline so filing a report doesn't alert the filer.
+        for (final report in reports) {
+          _myReportsSeenSignatures!.putIfAbsent(report.id, () => TabBadgeTracker.reportSignature(report));
+        }
+        if (_tab == 1) {
+          // While viewing My Reports, keep the updated set visible for card badges,
+          // and snapshot signatures when leaving or switching tabs.
+          setState(() => _updatedReportIds = updated);
+          return;
+        }
+        if (updated.length != _updatedReportIds.length || !updated.containsAll(_updatedReportIds)) {
+          setState(() => _updatedReportIds = updated);
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  void _markMyReportsSeen() {
+    if (_myReportsLatest.isNotEmpty) {
+      _myReportsSeenSignatures = TabBadgeTracker.snapshotReportSignatures(_myReportsLatest);
+    }
+    _updatedReportIds = const {};
+  }
+
+  int _myReportsBadgeFor(UserProfile profile) {
+    final badgeReminder =
+        (profile.tier >= UserProfile.tierSentinel && profile.focusBadge == null) ? 1 : 0;
+    return _updatedReportIds.length + badgeReminder;
   }
 
   void _watchProfile(UserProfile profile) {
@@ -164,6 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     _watchProfile(profile);
     _watchRadar();
+    _watchMyReports(profile);
     unawaited(_syncAvatar(profile));
     if (_needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -230,6 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return profile;
       setState(() => _latest = profile);
       _watchProfile(profile);
+      _watchMyReports(profile);
       unawaited(_syncAvatar(profile));
       if (previousTier != null && profile.tier > previousTier) {
         _success('Level up: you are now a ${profile.tierTitle}.');
@@ -321,6 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (upgraded == null || !mounted) return null;
     setState(() => _latest = upgraded);
     _watchProfile(upgraded);
+    _watchMyReports(upgraded);
     _success('Signed in with Google. You are now a ${upgraded.tierTitle}.');
     unawaited(_syncAvatar(upgraded));
     await _promptName(upgraded, required: true);
@@ -495,6 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ];
     final tab = _tab.clamp(0, pages.length - 1);
+    final myReportsBadge = _myReportsBadgeFor(profile);
     return _Frame(
       account: _AccountButton(
         name: name,
@@ -508,9 +575,11 @@ class _HomeScreenState extends State<HomeScreen> {
       bottom: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (index) {
+          final previousTab = _tab;
           setState(() {
             _tab = index;
             if (index == 0) _markRadarSeen();
+            if (previousTab == 1 && index != 1) _markMyReportsSeen();
           });
           // Reload the profile on every tab switch, so a role an admin changed in the
           // console (for example ADMIN) shows up without restarting the app.
@@ -527,7 +596,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             label: 'Radar',
           ),
-          const NavigationDestination(icon: Icon(Icons.list_alt), label: 'My Reports'),
+          NavigationDestination(
+            icon: BadgedNavIcon(
+              key: const ValueKey('nav-badge-my-reports'),
+              icon: const Icon(Icons.list_alt),
+              count: myReportsBadge,
+              semanticLabel: '$myReportsBadge updates in My Reports',
+            ),
+            label: 'My Reports',
+          ),
           if (showDispatch) const NavigationDestination(icon: Icon(Icons.engineering_outlined), label: 'Dispatch'),
           const NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
         ],
@@ -543,6 +620,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _tab = 0;
       });
       _watchProfile(profile);
+      _watchMyReports(profile);
       if (profile.isStaff) _success('Signed in as ${profile.tierTitle}.');
       unawaited(_syncAvatar(profile));
       if (_needsName(profile)) await _promptName(profile, required: true);
@@ -559,6 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _tab = 0;
       });
       _watchProfile(profile);
+      _watchMyReports(profile);
       unawaited(_syncAvatar(profile));
       _success('Signed out. You are browsing as a guest.');
     } on StaffSignInFailed catch (failure) {

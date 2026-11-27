@@ -129,7 +129,14 @@ class _StreamIncidents implements IncidentRepository {
   Future<Uint8List?> loadPhoto(String incidentId) async => null;
 }
 
-Widget _app(SessionService session, {IncidentRepository? incidents}) => MaterialApp(
+class _StreamMyReports implements MyReportsRepository {
+  final controller = StreamController<List<Incident>>.broadcast();
+
+  @override
+  Stream<List<Incident>> watchMine(String uid, {int limit = 50}) => controller.stream;
+}
+
+Widget _app(SessionService session, {IncidentRepository? incidents, MyReportsRepository? myReports}) => MaterialApp(
       home: HomeScreen(
         services: HomeServices(
           session: session,
@@ -142,7 +149,7 @@ Widget _app(SessionService session, {IncidentRepository? incidents}) => Material
           ),
           photos: _NoPhotos(),
           votes: _NoVotes(),
-          myReports: _MyReports(),
+          myReports: myReports ?? _MyReports(),
           settings: AppSettings(MemorySettingsStore()),
         ),
       ),
@@ -267,5 +274,50 @@ void main() {
     await tester.tap(find.text('Radar'));
     await tester.pump();
     expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-radar')), matching: find.text('2')), findsNothing);
+  });
+
+  testWidgets('My Reports tab shows notification count when a report changes status or a Sentinel needs a focus badge',
+      (tester) async {
+    final mine = _StreamMyReports();
+    final session = SessionService(
+      auth: _OkAuth(),
+      profiles: _ProfileRepo((uid) => UserProfile(uid: uid, role: 'VERIFIER', tier: 3, accountStatus: 'ACTIVE', ctp: 260)),
+    );
+    await tester.pumpWidget(_app(session, myReports: mine));
+    await tester.pump();
+    await tester.pump();
+
+    // Sentinel without a focus badge starts with a reminder count of 1.
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-my-reports')), matching: find.text('1')), findsOneWidget);
+
+    const active = Incident(
+      id: 'm1',
+      category: 'Pothole',
+      riskLevel: 'Medium',
+      aiSummary: 's',
+      latitude: 10.3236,
+      longitude: 123.9322,
+      netVotes: 0,
+      status: 'ACTIVE',
+    );
+    mine.controller.add(const [active]);
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-my-reports')), matching: find.text('1')), findsOneWidget);
+
+    // City resolves the report -> badge count increments to 2 (1 status change + 1 focus badge reminder).
+    const resolved = Incident(
+      id: 'm1',
+      category: 'Pothole',
+      riskLevel: 'Medium',
+      aiSummary: 's',
+      latitude: 10.3236,
+      longitude: 123.9322,
+      netVotes: 0,
+      status: 'RESOLVED',
+      resolutionNote: 'Patched',
+    );
+    mine.controller.add(const [resolved]);
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-my-reports')), matching: find.text('2')), findsOneWidget);
   });
 }
