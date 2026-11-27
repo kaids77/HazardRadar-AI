@@ -73,6 +73,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, String>? _myReportsSeenSignatures;
   Set<String> _updatedReportIds = const {};
 
+  /// Live subscriptions for staff and admin notification badge counts on the Dispatch tab:
+  /// open queue tickets, quarantined reports, and flagged users.
+  StreamSubscription<List<Incident>>? _dispatchQueueSub;
+  StreamSubscription<List<Incident>>? _quarantineSub;
+  StreamSubscription<List<UserProfile>>? _adminUsersSub;
+  int _dispatchQueueCount = 0;
+  int _dispatchUrgentCount = 0;
+  int _quarantineCount = 0;
+  int _flaggedUsersCount = 0;
+
   /// True while the name dialog is open, so two triggers never stack two dialogs.
   bool _askingName = false;
 
@@ -93,7 +103,78 @@ class _HomeScreenState extends State<HomeScreen> {
     _profileSub?.cancel();
     _radarSub?.cancel();
     _myReportsSub?.cancel();
+    _stopStaffWatchers();
     super.dispose();
+  }
+
+  void _stopStaffWatchers() {
+    _dispatchQueueSub?.cancel();
+    _dispatchQueueSub = null;
+    _quarantineSub?.cancel();
+    _quarantineSub = null;
+    _adminUsersSub?.cancel();
+    _adminUsersSub = null;
+  }
+
+  void _watchStaffStreams(UserProfile profile) {
+    if (!profile.isStaff) {
+      _stopStaffWatchers();
+      if (_dispatchQueueCount != 0 || _dispatchUrgentCount != 0 || _quarantineCount != 0 || _flaggedUsersCount != 0) {
+        setState(() {
+          _dispatchQueueCount = 0;
+          _dispatchUrgentCount = 0;
+          _quarantineCount = 0;
+          _flaggedUsersCount = 0;
+        });
+      }
+      return;
+    }
+    final dispatch = _s.dispatch;
+    if (dispatch != null && _dispatchQueueSub == null) {
+      _dispatchQueueSub = dispatch.watchQueue().listen(
+        (items) {
+          if (!mounted) return;
+          final count = TabBadgeTracker.dispatchQueueCount(items);
+          final urgent = TabBadgeTracker.dispatchUrgentHighCount(items);
+          if (count != _dispatchQueueCount || urgent != _dispatchUrgentCount) {
+            setState(() {
+              _dispatchQueueCount = count;
+              _dispatchUrgentCount = urgent;
+            });
+          }
+        },
+        onError: (_) {},
+      );
+    }
+    final moderation = _s.moderation;
+    if (moderation != null && _quarantineSub == null) {
+      _quarantineSub = moderation.watchQuarantined().listen(
+        (items) {
+          if (!mounted) return;
+          if (items.length != _quarantineCount) {
+            setState(() => _quarantineCount = items.length);
+          }
+        },
+        onError: (_) {},
+      );
+    }
+    final userAdmin = _s.userAdmin;
+    if (profile.isAdmin && userAdmin != null && _adminUsersSub == null) {
+      _adminUsersSub = userAdmin.watchUsers().listen(
+        (users) {
+          if (!mounted) return;
+          final flagged = TabBadgeTracker.flaggedUsersCount(users);
+          if (flagged != _flaggedUsersCount) {
+            setState(() => _flaggedUsersCount = flagged);
+          }
+        },
+        onError: (_) {},
+      );
+    } else if (!profile.isAdmin && _adminUsersSub != null) {
+      _adminUsersSub?.cancel();
+      _adminUsersSub = null;
+      _flaggedUsersCount = 0;
+    }
   }
 
   void _watchRadar() {
@@ -202,6 +283,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _warnedDismissed = false;
         }
       });
+      _watchStaffStreams(live);
       unawaited(_syncAvatar(live));
       if (previousTier != null && live.tier > previousTier) {
         _success('Level up: you are now a ${live.tierTitle}.');
@@ -228,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchProfile(profile);
     _watchRadar();
     _watchMyReports(profile);
+    _watchStaffStreams(profile);
     unawaited(_syncAvatar(profile));
     if (_needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -295,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _latest = profile);
       _watchProfile(profile);
       _watchMyReports(profile);
+      _watchStaffStreams(profile);
       unawaited(_syncAvatar(profile));
       if (previousTier != null && profile.tier > previousTier) {
         _success('Level up: you are now a ${profile.tierTitle}.');
@@ -571,6 +655,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
     final tab = _tab.clamp(0, pages.length - 1);
     final myReportsBadge = _myReportsBadgeFor(profile);
+    final dispatchBadge = _dispatchQueueCount + _quarantineCount + (profile.isAdmin ? _flaggedUsersCount : 0);
+    final dispatchUrgent = _dispatchUrgentCount > 0 || _quarantineCount > 0;
     return _Frame(
       account: _AccountButton(
         name: name,
@@ -614,7 +700,17 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             label: 'My Reports',
           ),
-          if (showDispatch) const NavigationDestination(icon: Icon(Icons.engineering_outlined), label: 'Dispatch'),
+          if (showDispatch)
+            NavigationDestination(
+              icon: BadgedNavIcon(
+                key: const ValueKey('nav-badge-dispatch'),
+                icon: const Icon(Icons.engineering_outlined),
+                count: dispatchBadge,
+                urgent: dispatchUrgent,
+                semanticLabel: '$dispatchBadge actionable items in Dispatch',
+              ),
+              label: 'Dispatch',
+            ),
           const NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
         ],
       ),
@@ -630,6 +726,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       _watchProfile(profile);
       _watchMyReports(profile);
+      _watchStaffStreams(profile);
       if (profile.isStaff) _success('Signed in as ${profile.tierTitle}.');
       unawaited(_syncAvatar(profile));
       if (_needsName(profile)) await _promptName(profile, required: true);
@@ -647,6 +744,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       _watchProfile(profile);
       _watchMyReports(profile);
+      _watchStaffStreams(profile);
       unawaited(_syncAvatar(profile));
       _success('Signed out. You are browsing as a guest.');
     } on StaffSignInFailed catch (failure) {

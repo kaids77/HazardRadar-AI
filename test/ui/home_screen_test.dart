@@ -11,8 +11,10 @@ import 'package:hazardradarai/models/report.dart';
 import 'package:hazardradarai/models/user_profile.dart';
 import 'package:hazardradarai/services/app_settings.dart';
 import 'package:hazardradarai/services/auth_service.dart';
+import 'package:hazardradarai/services/dispatch_repository.dart';
 import 'package:hazardradarai/services/incident_repository.dart';
 import 'package:hazardradarai/services/location_service.dart';
+import 'package:hazardradarai/services/moderation_repository.dart';
 import 'package:hazardradarai/services/my_reports_repository.dart';
 import 'package:hazardradarai/services/photo_service.dart';
 import 'package:hazardradarai/services/profile_repository.dart';
@@ -20,6 +22,7 @@ import 'package:hazardradarai/services/report_repository.dart';
 import 'package:hazardradarai/services/report_service.dart';
 import 'package:hazardradarai/services/session_service.dart';
 import 'package:hazardradarai/services/triage_service.dart';
+import 'package:hazardradarai/services/user_admin_repository.dart';
 import 'package:hazardradarai/services/vote_repository.dart';
 import 'package:hazardradarai/ui/home/home_screen.dart';
 import 'package:hazardradarai/ui/home/home_services.dart';
@@ -136,7 +139,79 @@ class _StreamMyReports implements MyReportsRepository {
   Stream<List<Incident>> watchMine(String uid, {int limit = 50}) => controller.stream;
 }
 
-Widget _app(SessionService session, {IncidentRepository? incidents, MyReportsRepository? myReports}) => MaterialApp(
+class _FakeDispatch implements DispatchRepository {
+  _FakeDispatch(this.queue);
+
+  final List<Incident> queue;
+
+  @override
+  Stream<List<Incident>> watchQueue({int limit = 300}) => Stream.value(queue);
+
+  @override
+  Future<({int resolved, int quarantined})> closedCounts() async => (resolved: 0, quarantined: 0);
+
+  @override
+  Future<void> startWork(Incident incident, {String? crew}) async {}
+
+  @override
+  Future<void> resolve(Incident incident, {required String note, required String staffUid}) async {}
+
+  @override
+  Future<void> setCrew(Incident incident, String crew) async {}
+
+  @override
+  Future<void> overrideTriage(Incident incident, {required String category, required String riskLevel}) async {}
+}
+
+class _FakeModeration implements ModerationRepository {
+  _FakeModeration(this.quarantined);
+
+  final List<Incident> quarantined;
+
+  @override
+  Stream<List<Incident>> watchQuarantined({int limit = 100}) => Stream.value(quarantined);
+
+  @override
+  Future<void> restore(Incident incident) async {}
+
+  @override
+  Future<int> purge(Incident incident) async => 0;
+
+  @override
+  Future<StorageEstimate> storage() async =>
+      StorageEstimate.compute(photoBytesSum: 0, withBytes: 0, total: 0);
+}
+
+class _FakeUserAdmin implements UserAdminRepository {
+  _FakeUserAdmin(this.users);
+
+  final List<UserProfile> users;
+
+  @override
+  Stream<List<UserProfile>> watchUsers({int limit = 200}) => Stream.value(users);
+
+  @override
+  Future<void> setRole(String uid, RoleOption option) async {}
+
+  @override
+  Future<void> setStatus(String uid, String status, {DateTime? until}) async {}
+
+  @override
+  Future<void> setRateLimitOverride(String uid, bool value) async {}
+
+  @override
+  Future<int> quarantinedReports(String uid) async => 0;
+}
+
+Widget _app(
+  SessionService session, {
+  IncidentRepository? incidents,
+  MyReportsRepository? myReports,
+  DispatchRepository? dispatch,
+  ModerationRepository? moderation,
+  UserAdminRepository? userAdmin,
+}) =>
+    MaterialApp(
       home: HomeScreen(
         services: HomeServices(
           session: session,
@@ -151,6 +226,9 @@ Widget _app(SessionService session, {IncidentRepository? incidents, MyReportsRep
           votes: _NoVotes(),
           myReports: myReports ?? _MyReports(),
           settings: AppSettings(MemorySettingsStore()),
+          dispatch: dispatch,
+          moderation: moderation,
+          userAdmin: userAdmin,
         ),
       ),
     );
@@ -319,5 +397,48 @@ void main() {
     mine.controller.add(const [resolved]);
     await tester.pump();
     expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-my-reports')), matching: find.text('2')), findsOneWidget);
+  });
+
+  testWidgets('Dispatch tab shows total actionable count (queue + quarantine + flagged users) for an admin',
+      (tester) async {
+    final session = SessionService(
+      auth: _OkAuth(),
+      profiles: _ProfileRepo((uid) => UserProfile(uid: uid, role: 'ADMIN', tier: 5, accountStatus: 'ACTIVE')),
+    );
+    const openTicket = Incident(
+      id: 't1',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3,
+      longitude: 123.9,
+      netVotes: 0,
+      status: 'ACTIVE',
+    );
+    const quarantinedTicket = Incident(
+      id: 'q1',
+      category: 'Other',
+      riskLevel: 'Low',
+      aiSummary: 's',
+      latitude: 10.3,
+      longitude: 123.9,
+      netVotes: -3,
+      visibility: 'QUARANTINED',
+    );
+    const warnedUser = UserProfile(uid: 'u2', role: 'CITIZEN', tier: 2, accountStatus: 'WARNED');
+
+    await tester.pumpWidget(
+      _app(
+        session,
+        dispatch: _FakeDispatch(const [openTicket]),
+        moderation: _FakeModeration(const [quarantinedTicket]),
+        userAdmin: _FakeUserAdmin(const [warnedUser]),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    // 1 open queue ticket + 1 quarantined report + 1 warned user = 3 actionable items on Dispatch tab.
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-dispatch')), matching: find.text('3')), findsOneWidget);
   });
 }
