@@ -489,19 +489,28 @@ class _HomeScreenState extends State<HomeScreen> {
       MyReportsScreen(
         profile: profile,
         reports: _s.myReports,
+        updatedIds: _updatedReportIds,
         onSignIn: () => _openAccount(profile),
         onPickBadge: (badge) => _pickBadge(profile, badge),
         onRefresh: _refresh,
-        onOpenIncident: (incident) => showIncidentSheet(
-          context,
-          incident: incident,
-          profile: profile,
-          incidents: _s.incidents,
-          votes: _s.votes,
-          location: _s.location,
-          autoLoadPhoto: !_s.settings.dataSaver,
-          onUpgrade: () => _openAccount(profile, reason: UpgradeReason.vote),
-        ),
+        onOpenIncident: (incident) {
+          if (_updatedReportIds.contains(incident.id)) {
+            setState(() {
+              _updatedReportIds = {..._updatedReportIds}..remove(incident.id);
+              _myReportsSeenSignatures?[incident.id] = TabBadgeTracker.reportSignature(incident);
+            });
+          }
+          showIncidentSheet(
+            context,
+            incident: incident,
+            profile: profile,
+            incidents: _s.incidents,
+            votes: _s.votes,
+            location: _s.location,
+            autoLoadPhoto: !_s.settings.dataSaver,
+            onUpgrade: () => _openAccount(profile, reason: UpgradeReason.vote),
+          );
+        },
         transparency: _s.transparency,
       ),
       if (showDispatch)

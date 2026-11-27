@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,5 +125,36 @@ void main() {
     expect(find.text('Pothole · HZD-LOG001'), findsNothing);
     expect(find.text('Pothole · HZD-LOG006'), findsOneWidget);
     expect(find.text('Reported by Charlie M'), findsOneWidget);
+  });
+
+  testWidgets('highlights newly arrived transparency entries with a New badge and count', (tester) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = StreamController<List<TransparencyEntry>>();
+    addTearDown(controller.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: TransparencySection(
+              entries: controller.stream,
+              counts: Future.value((resolved: 1, quarantined: 0)),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    controller.add([_entries.first]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('transparency-new-badge')), findsNothing);
+
+    controller.add([_entries.first, _entries[1]]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('transparency-new-badge')), findsOneWidget);
+    expect(find.text('1 new transparency update'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
   });
 }

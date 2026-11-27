@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/transparency_entry.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/status_style.dart';
 import '../map/incident_evidence.dart';
@@ -46,6 +47,8 @@ class _TransparencySectionState extends State<TransparencySection> {
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
   int _page = 0;
+  Set<String>? _seenKeys;
+  final Set<String> _newKeys = {};
 
   @override
   void dispose() {
@@ -142,8 +145,19 @@ class _TransparencySectionState extends State<TransparencySection> {
             if (!snapshot.hasData) {
               return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
             }
+            final allEntries = snapshot.data!;
+            if (_seenKeys == null) {
+              _seenKeys = {for (final e in allEntries) TabBadgeTracker.transparencyKey(e)};
+            } else {
+              for (final e in allEntries) {
+                final key = TabBadgeTracker.transparencyKey(e);
+                if (!_seenKeys!.contains(key)) {
+                  _newKeys.add(key);
+                }
+              }
+            }
             final shown = [
-              for (final entry in snapshot.data!)
+              for (final entry in allEntries)
                 if (_filter.matches(entry) && _matchesQuery(entry)) entry,
             ];
             if (shown.isEmpty) {
@@ -160,7 +174,29 @@ class _TransparencySectionState extends State<TransparencySection> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final entry in page.items) ...[_EntryCard(entry: entry), const SizedBox(height: 8)],
+                if (_newKeys.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      CountBadge(
+                        key: const ValueKey('transparency-new-badge'),
+                        count: _newKeys.length,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_newKeys.length} new transparency ${_newKeys.length == 1 ? 'update' : 'updates'}',
+                        style: textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final entry in page.items) ...[
+                  _EntryCard(
+                    entry: entry,
+                    isNew: _newKeys.contains(TabBadgeTracker.transparencyKey(entry)),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 PaginationBar(page: page, onPageChanged: (next) => setState(() => _page = next)),
               ],
             );
@@ -172,9 +208,10 @@ class _TransparencySectionState extends State<TransparencySection> {
 }
 
 class _EntryCard extends StatelessWidget {
-  const _EntryCard({required this.entry});
+  const _EntryCard({required this.entry, this.isNew = false});
 
   final TransparencyEntry entry;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +239,8 @@ class _EntryCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (isNew)
+                  const FlatBadge.outlined(label: 'New', color: AppColors.riskLow),
                 FlatBadge.outlined(label: entry.kindLabel, color: kindColor),
                 FlatBadge.outlined(
                   label: '${entry.riskLevel} risk',

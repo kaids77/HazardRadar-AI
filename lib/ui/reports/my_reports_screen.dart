@@ -8,6 +8,7 @@ import '../../services/my_reports_repository.dart';
 import '../../services/transparency_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -43,6 +44,7 @@ class MyReportsScreen extends StatefulWidget {
     this.onPickBadge,
     this.onRefresh,
     this.onOpenIncident,
+    this.updatedIds = const {},
     this.transparency,
   });
 
@@ -64,6 +66,9 @@ class MyReportsScreen extends StatefulWidget {
   /// Opens the incident detail sheet when a history card is tapped.
   final ValueChanged<Incident>? onOpenIncident;
 
+  /// Report IDs whose status, crew, or note changed since the user last checked My Reports.
+  final Set<String> updatedIds;
+
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
 }
@@ -74,6 +79,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
   int _page = 0;
+  Map<String, String>? _seenSignatures;
+  final Set<String> _localUpdatedIds = {};
 
   /// The public transparency log, or null when the build has none.
   Stream<List<TransparencyEntry>>? _log;
@@ -128,6 +135,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       _mine = widget.reports.watchMine(widget.profile.uid);
       _subscribeLog();
       _page = 0;
+      _seenSignatures = null;
+      _localUpdatedIds.clear();
     }
   }
 
@@ -146,6 +155,21 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       stream: _mine,
       builder: (context, snapshot) {
         final all = snapshot.data ?? const <Incident>[];
+        if (snapshot.hasData) {
+          if (_seenSignatures == null) {
+            _seenSignatures = TabBadgeTracker.snapshotReportSignatures(all);
+          } else {
+            for (final inc in all) {
+              final prev = _seenSignatures![inc.id];
+              final sig = TabBadgeTracker.reportSignature(inc);
+              if (prev != null && prev != sig) {
+                _localUpdatedIds.add(inc.id);
+              }
+              _seenSignatures!.putIfAbsent(inc.id, () => sig);
+            }
+          }
+        }
+        final updatedIds = {...widget.updatedIds, ..._localUpdatedIds};
         final shown = [
           for (final incident in all)
             if (_filter.matches(incident) && _matchesQuery(incident)) incident,
@@ -169,7 +193,19 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               _BadgePicker(onPick: widget.onPickBadge!),
             ],
             const SizedBox(height: 20),
-            Text('My reports', style: _heading),
+            Row(
+              children: [
+                const Text('My reports', style: _heading),
+                if (updatedIds.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  CountBadge(
+                    key: const ValueKey('my-reports-header-badge'),
+                    count: updatedIds.length,
+                    semanticLabel: '${updatedIds.length} updated reports',
+                  ),
+                ],
+              ],
+            ),
             if (all.isNotEmpty) ...[
               const SizedBox(height: 8),
               TextField(
@@ -229,7 +265,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               for (final incident in page.items) ...[
                 _HistoryCard(
                   incident: incident,
-                  onTap: widget.onOpenIncident == null ? null : () => widget.onOpenIncident!(incident),
+                  isUpdated: updatedIds.contains(incident.id),
+                  onTap: widget.onOpenIncident == null
+                      ? null
+                      : () {
+                          if (_localUpdatedIds.remove(incident.id)) {
+                            _seenSignatures?[incident.id] = TabBadgeTracker.reportSignature(incident);
+                            setState(() {});
+                          }
+                          widget.onOpenIncident!(incident);
+                        },
                 ),
                 const SizedBox(height: 8),
               ],
@@ -311,7 +356,12 @@ class _BadgePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Choose your focus badge', style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(child: Text('Choose your focus badge', style: Theme.of(context).textTheme.titleMedium)),
+              const CountBadge(key: ValueKey('focus-badge-reminder'), count: 1, semanticLabel: '1 action required'),
+            ],
+          ),
           const SizedBox(height: 8),
           for (final badge in LevelPolicy.focusBadges)
             Padding(
@@ -432,10 +482,11 @@ class _Stat extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.incident, this.onTap});
+  const _HistoryCard({required this.incident, this.onTap, this.isUpdated = false});
 
   final Incident incident;
   final VoidCallback? onTap;
+  final bool isUpdated;
 
   @override
   Widget build(BuildContext context) {
@@ -455,6 +506,8 @@ class _HistoryCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
+              if (isUpdated)
+                const FlatBadge.outlined(label: 'Updated', color: AppColors.riskLow),
               FlatBadge.outlined(label: status.label, color: statusColor),
               FlatBadge.outlined(
                 label: '${incident.riskLevel} risk',

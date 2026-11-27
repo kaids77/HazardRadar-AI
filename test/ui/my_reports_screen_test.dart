@@ -140,8 +140,23 @@ void main() {
     );
 
     expect(find.text('Choose your focus badge'), findsOneWidget);
+    expect(find.byKey(const ValueKey('focus-badge-reminder')), findsOneWidget);
     await tester.tap(find.textContaining('Grid Guardian'));
     expect(picked, 'Grid Guardian');
+  });
+
+  testWidgets('highlights updated reports with an Updated badge and header count', (tester) async {
+    await _pump(
+      tester,
+      MyReportsScreen(
+        profile: _profile(),
+        reports: _Repo(reports),
+        updatedIds: const {'cccccc3'},
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('my-reports-header-badge')), findsOneWidget);
+    expect(find.text('Updated'), findsOneWidget);
   });
 
   testWidgets('pulling down reloads the profile and the list', (tester) async {
