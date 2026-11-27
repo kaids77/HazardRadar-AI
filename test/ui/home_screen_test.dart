@@ -295,6 +295,9 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('warning from a moderator'), findsOneWidget);
+    // Warned account also shows a reminder badge on Settings and the AppBar avatar.
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-settings')), matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('appbar-account-badge')), matching: find.text('1')), findsOneWidget);
     await tester.tap(find.byTooltip('Dismiss warning'));
     await tester.pump();
     expect(find.textContaining('warning from a moderator'), findsNothing);

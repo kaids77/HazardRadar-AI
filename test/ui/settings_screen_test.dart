@@ -86,4 +86,24 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Appearance'), findsOneWidget);
   });
+
+  testWidgets('shows account reminder badge when a signed-in user is warned or has no display name', (tester) async {
+    const unnamedWarned = UserProfile(uid: 'u', role: 'CITIZEN', tier: 2, accountStatus: 'WARNED');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SettingsScreen(
+            profile: unnamedWarned,
+            settings: AppSettings(MemorySettingsStore()),
+            hasAccount: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings-account-badge')), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+  });
 }

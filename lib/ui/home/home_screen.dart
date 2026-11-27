@@ -668,12 +668,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final myReportsBadge = _myReportsBadgeFor(profile);
     final dispatchBadge = _dispatchQueueCount + _quarantineCount + (profile.isAdmin ? _flaggedUsersCount : 0);
     final dispatchUrgent = _dispatchUrgentCount > 0 || _quarantineCount > 0;
+    final settingsBadge = TabBadgeTracker.settingsReminderCount(profile, hasAccount: hasAccount);
+    final settingsUrgent = profile.accountStatus != UserProfile.accountActive;
     return _Frame(
       account: _AccountButton(
         name: name,
         photo: _avatar,
         // Guests show a person icon instead of initials.
         initialsFrom: hasAccount ? name : null,
+        badgeCount: settingsBadge,
+        badgeUrgent: settingsUrgent,
         onPressed: () => _openAccount(profile),
       ),
       onReport: tab == 0 ? _openReport : null,
@@ -722,7 +726,16 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               label: 'Dispatch',
             ),
-          const NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+          NavigationDestination(
+            icon: BadgedNavIcon(
+              key: const ValueKey('nav-badge-settings'),
+              icon: const Icon(Icons.settings_outlined),
+              count: settingsBadge,
+              urgent: settingsUrgent,
+              semanticLabel: '$settingsBadge reminders in Settings',
+            ),
+            label: 'Settings',
+          ),
         ],
       ),
     );
@@ -768,7 +781,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
 /// The top-bar account button: shows only the circular profile photo (or initials / guest icon).
 class _AccountButton extends StatelessWidget {
-  const _AccountButton({required this.name, required this.photo, required this.initialsFrom, required this.onPressed});
+  const _AccountButton({
+    required this.name,
+    required this.photo,
+    required this.initialsFrom,
+    required this.onPressed,
+    this.badgeCount = 0,
+    this.badgeUrgent = false,
+  });
 
   final String name;
   final Uint8List? photo;
@@ -776,6 +796,8 @@ class _AccountButton extends StatelessWidget {
   /// The name used for initials, or null for the guest icon.
   final String? initialsFrom;
   final VoidCallback onPressed;
+  final int badgeCount;
+  final bool badgeUrgent;
 
   @override
   Widget build(BuildContext context) {
@@ -793,7 +815,12 @@ class _AccountButton extends StatelessWidget {
             padding: const EdgeInsets.all(6),
             minimumSize: Size.zero,
           ),
-          child: UserAvatar(name: initialsFrom, photo: photo, size: 32),
+          child: BadgedNavIcon(
+            key: const ValueKey('appbar-account-badge'),
+            icon: UserAvatar(name: initialsFrom, photo: photo, size: 32),
+            count: badgeCount,
+            urgent: badgeUrgent,
+          ),
         ),
       ),
     );

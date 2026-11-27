@@ -6,6 +6,7 @@ import '../../models/user_profile.dart';
 import '../../services/app_settings.dart';
 import '../../services/report_limit_policy.dart';
 import '../../theme/app_theme.dart';
+import '../common/notification_badge.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
 import '../common/user_avatar.dart';
@@ -61,6 +62,7 @@ class SettingsScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final palette = context.palette;
     final shownName = name ?? profile.tierTitle;
+    final reminderCount = TabBadgeTracker.settingsReminderCount(profile, hasAccount: hasAccount);
     final outline = OutlinedButton.styleFrom(
       foregroundColor: palette.ink,
       side: BorderSide(color: palette.ink.withValues(alpha: 0.45), width: 1.2),
@@ -74,7 +76,20 @@ class SettingsScreen extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Account', style: _heading),
+            Row(
+              children: [
+                const Text('Account', style: _heading),
+                if (reminderCount > 0) ...[
+                  const SizedBox(width: 8),
+                  CountBadge(
+                    key: const ValueKey('settings-account-badge'),
+                    count: reminderCount,
+                    urgent: profile.accountStatus != UserProfile.accountActive,
+                    semanticLabel: '$reminderCount account reminders',
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
