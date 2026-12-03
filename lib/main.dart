@@ -57,8 +57,13 @@ Future<void> main() async {
       : ProxyClient(
           baseUrl: proxyUrl,
           idToken: () async => FirebaseAuth.instance.currentUser?.getIdToken(),
+          refreshIdToken: () async => FirebaseAuth.instance.currentUser?.getIdToken(true),
         );
   final proxyTriage = proxy == null ? null : ProxyTriageService(proxy);
+  final detourService = FallbackDetourService(
+    primary: proxy == null ? null : ProxyDetourService(proxy),
+    fallback: OsrmDetourService(),
+  );
   final reports = ReportService(
     auth: auth,
     triage: FallbackTriageService(proxy: proxyTriage),
@@ -81,7 +86,7 @@ Future<void> main() async {
         moderation: FirestoreModerationRepository(),
         analytics: FirestoreAnalyticsRepository(),
         chat: proxy == null ? null : ProxyChatService(proxy),
-        detour: proxy == null ? null : ProxyDetourService(proxy),
+        detour: detourService,
         enricher: proxyTriage == null
             ? null
             : ReportEnricher(repository: FirestorePendingReportRepository(), proxy: proxyTriage),

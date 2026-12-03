@@ -24,31 +24,60 @@ class ProxyClient {
   ProxyClient({
     required Uri baseUrl,
     required IdTokenProvider idToken,
+    IdTokenProvider? refreshIdToken,
     http.Client? client,
     this.timeout = const Duration(seconds: 8),
   })  : _baseUrl = baseUrl,
         _idToken = idToken,
+        _refreshIdToken = refreshIdToken,
         _client = client ?? http.Client();
 
   final Uri _baseUrl;
   final IdTokenProvider _idToken;
+  final IdTokenProvider? _refreshIdToken;
   final http.Client _client;
   final Duration timeout;
 
   /// POSTs [body] as JSON to [path] and returns the decoded JSON response.
   /// [timeout] overrides the client default for slow endpoints such as /detour.
+  /// If the proxy replies 401 and [refreshIdToken] is provided, refreshes the
+  /// Firebase ID token once and retries.
   Future<Object?> postJson(String path, Map<String, Object?> body, {Duration? timeout}) async {
+    final token = await _readToken(_idToken);
+    var response = await _send(path, body, token, timeout: timeout);
+
+    if (response.statusCode == 401 && _refreshIdToken != null) {
+      final freshToken = await _readToken(_refreshIdToken);
+      response = await _send(path, body, freshToken, timeout: timeout);
+    }
+
+    if (response.statusCode != 200) throw ProxyException('status ${response.statusCode}');
+    try {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      throw const ProxyException('body is not JSON');
+    }
+  }
+
+  Future<String> _readToken(IdTokenProvider provider) async {
     final String? token;
     try {
-      token = await _idToken();
+      token = await provider();
     } on Object catch (error) {
       throw ProxyException('id token: ${error.runtimeType}');
     }
     if (token == null || token.isEmpty) throw const ProxyException('not signed in');
+    return token;
+  }
 
-    final http.Response response;
+  Future<http.Response> _send(
+    String path,
+    Map<String, Object?> body,
+    String token, {
+    Duration? timeout,
+  }) async {
     try {
-      response = await _client
+      return await _client
           .post(
             _baseUrl.resolve(path),
             headers: {'content-type': 'application/json', 'authorization': 'Bearer $token'},
@@ -59,13 +88,6 @@ class ProxyClient {
       throw const ProxyException('timeout');
     } on Object catch (error) {
       throw ProxyException('network: ${error.runtimeType}');
-    }
-
-    if (response.statusCode != 200) throw ProxyException('status ${response.statusCode}');
-    try {
-      return jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw const ProxyException('body is not JSON');
     }
   }
 }

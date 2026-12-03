@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../geo/philippines.dart';
@@ -219,5 +223,219 @@ class ProxyDetourService implements DetourService {
     final route = DetourRoute.tryFromJson(json);
     if (route == null) throw const DetourUnavailable('No walking route was found.');
     return route;
+  }
+}
+
+/// Tries [primary] (the local proxy) first and falls back to [fallback] (direct
+/// public OSRM routing) whenever the proxy is unreachable or errors out.
+class FallbackDetourService implements DetourService {
+  const FallbackDetourService({this.primary, required this.fallback});
+
+  final DetourService? primary;
+  final DetourService fallback;
+
+  @override
+  Future<DetourRoute> route({required LatLng from, required LatLng to, required List<Incident> hazards}) async {
+    final p = primary;
+    if (p != null) {
+      try {
+        return await p.route(from: from, to: to, hazards: hazards);
+      } on DetourUnavailable catch (error) {
+        if (error.message == 'Pick a destination within 10 km.') rethrow;
+      } on Object {
+        // Fall through to direct OSRM routing.
+      }
+    }
+    return fallback.route(from: from, to: to, hazards: hazards);
+  }
+}
+
+/// Direct keyless OpenStreetMap OSRM foot routing client. Sends only coordinates
+/// over HTTPS (no tokens, user IDs, or hazard notes). Keeps the direct route when
+/// clear (>= 30 m from High/Medium hazards) and computes detours only when blocked.
+class OsrmDetourService implements DetourService {
+  OsrmDetourService({
+    http.Client? client,
+    List<String>? baseUrls,
+    this.requestTimeout = const Duration(seconds: 10),
+  })  : _client = client ?? http.Client(),
+        _baseUrls = baseUrls ?? defaultBaseUrls;
+
+  static const List<String> defaultBaseUrls = [
+    'https://routing.openstreetmap.de/routed-foot',
+    'https://router.project-osrm.org',
+  ];
+
+  static const double maxTripMeters = 10000;
+  static const int maxHazards = 50;
+
+  final http.Client _client;
+  final List<String> _baseUrls;
+  final Duration requestTimeout;
+
+  @override
+  Future<DetourRoute> route({required LatLng from, required LatLng to, required List<Incident> hazards}) async {
+    if (!philippinesBounds.contains(from) || !philippinesBounds.contains(to)) {
+      throw const DetourUnavailable('Pick a destination inside the Philippines.');
+    }
+    if (const Distance().as(LengthUnit.Meter, from, to) > maxTripMeters) {
+      throw const DetourUnavailable('Pick a destination within 10 km.');
+    }
+
+    final relevant = [
+      for (final h in hazards)
+        if (!h.isQuarantined &&
+            h.status != Incident.statusResolved &&
+            (h.riskLevel == 'High' || h.riskLevel == 'Medium'))
+          h,
+    ];
+    final middle = LatLng((from.latitude + to.latitude) / 2, (from.longitude + to.longitude) / 2);
+    final nearest = nearestIncidents(relevant, middle, limit: maxHazards);
+
+    final pool = <DetourRoute>[...await _fetchRoutes([from, to], alternatives: true)];
+    if (pool.isEmpty) throw const DetourUnavailable('No walking route was found.');
+
+    final shortestDirect = pool.reduce((a, b) => b.distanceMeters < a.distanceMeters ? b : a);
+    final directClearance = shortestDirect.clearanceFrom(nearest);
+
+    DetourRoute choose() {
+      final shortest = pool.map((r) => r.distanceMeters).reduce(math.min);
+      final limit = math.max(shortest * 4, shortest + 3000);
+      final eligible = [for (final r in pool) if (r.distanceMeters <= limit) r];
+      return _pickSafest(eligible, nearest);
+    }
+
+    var best = choose();
+    const offsets = [80.0, 150.0];
+    for (final offsetDist in offsets) {
+      final bestClearance = best.clearanceFrom(nearest);
+      if (bestClearance == null || bestClearance >= DetourRoute.unsafeBelowMeters) break;
+
+      final blocking = <(Incident, double)>[];
+      for (final h in nearest) {
+        final hp = LatLng(h.latitude, h.longitude);
+        if (const Distance().as(LengthUnit.Meter, hp, from) <= 10 ||
+            const Distance().as(LengthUnit.Meter, hp, to) <= 10) {
+          continue;
+        }
+        final d = DetourRoute.distanceToPathMeters(best.path, hp);
+        if (d < DetourRoute.unsafeBelowMeters) blocking.add((h, d));
+      }
+      if (blocking.isEmpty) break;
+      blocking.sort((a, b) => a.$2.compareTo(b.$2));
+      final target = LatLng(blocking.first.$1.latitude, blocking.first.$1.longitude);
+
+      final bearings = const [0.0, 90.0, 180.0, 270.0];
+      final futures = [
+        for (final bearing in bearings)
+          _fetchRoutes([from, _offsetPoint(target, offsetDist, bearing), to], alternatives: false)
+              .catchError((Object _) => const <DetourRoute>[]),
+      ];
+      final results = await Future.wait(futures);
+      for (final routes in results) {
+        pool.addAll(routes);
+      }
+      best = choose();
+    }
+
+    final bestClearance = best.clearanceFrom(nearest);
+    final sameAsDirect = identical(best, shortestDirect);
+    return DetourRoute(
+      path: best.path,
+      distanceMeters: best.distanceMeters,
+      durationSeconds: best.durationSeconds,
+      clearanceMeters: bestClearance?.round(),
+      direct: sameAsDirect
+          ? null
+          : DetourRoute(
+              path: shortestDirect.path,
+              distanceMeters: shortestDirect.distanceMeters,
+              durationSeconds: shortestDirect.durationSeconds,
+              clearanceMeters: directClearance?.round(),
+            ),
+    );
+  }
+
+  Future<List<DetourRoute>> _fetchRoutes(List<LatLng> stops, {required bool alternatives}) async {
+    final coords = stops.map((p) => '${p.longitude},${p.latitude}').join(';');
+    final alt = alternatives ? '3' : 'false';
+    var timedOut = false;
+
+    for (final base in _baseUrls) {
+      final uri = Uri.parse('$base/route/v1/foot/$coords?alternatives=$alt&geometries=geojson&overview=full');
+      try {
+        final response = await _client
+            .get(uri, headers: kIsWeb ? null : const {'User-Agent': 'HazardRadarAI/1.0'})
+            .timeout(requestTimeout);
+        if (response.statusCode != 200) continue;
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body is! Map || body['code'] != 'Ok' || body['routes'] is! List) continue;
+        final parsed = _parseOsrmRoutes(body['routes'] as List);
+        if (parsed.isNotEmpty) return parsed;
+      } on TimeoutException {
+        timedOut = true;
+      } on Object {
+        continue;
+      }
+    }
+    if (timedOut) {
+      throw const DetourUnavailable('The route took too long to plan. Try a closer destination.');
+    }
+    throw const DetourUnavailable('The route service is not reachable. Avoid the red pins and stay on main roads.');
+  }
+
+  static List<DetourRoute> _parseOsrmRoutes(List<Object?> rawRoutes) {
+    final out = <DetourRoute>[];
+    for (final item in rawRoutes) {
+      if (item is! Map) continue;
+      final geom = item['geometry'];
+      final coords = geom is Map ? geom['coordinates'] : null;
+      final distance = item['distance'];
+      final duration = item['duration'];
+      if (coords is! List || coords.length < 2 || coords.length > DetourRoute.maxPoints) continue;
+      if (distance is! num || duration is! num) continue;
+
+      final path = <LatLng>[];
+      var valid = true;
+      for (final c in coords) {
+        if (c is! List || c.length < 2 || c[0] is! num || c[1] is! num) {
+          valid = false;
+          break;
+        }
+        final pt = LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble());
+        if (!philippinesBounds.contains(pt)) {
+          valid = false;
+          break;
+        }
+        path.add(pt);
+      }
+      if (!valid) continue;
+      out.add(
+        DetourRoute(
+          path: path,
+          distanceMeters: distance.round(),
+          durationSeconds: duration.round(),
+        ),
+      );
+    }
+    return out;
+  }
+
+  static DetourRoute _pickSafest(List<DetourRoute> routes, List<Incident> hazards) {
+    DetourRoute shortest(DetourRoute a, DetourRoute b) => b.distanceMeters < a.distanceMeters ? b : a;
+    if (hazards.isEmpty) return routes.reduce(shortest);
+    final scored = [for (final r in routes) (r, r.clearanceFrom(hazards) ?? double.infinity)];
+    final clear = [for (final s in scored) if (s.$2 >= DetourRoute.unsafeBelowMeters) s.$1];
+    if (clear.isNotEmpty) return clear.reduce(shortest);
+    final top = scored.map((s) => s.$2).reduce(math.max);
+    return [for (final s in scored) if (s.$2 >= top - 10) s.$1].reduce(shortest);
+  }
+
+  static LatLng _offsetPoint(LatLng p, double meters, double bearingDegrees) {
+    final rad = bearingDegrees * math.pi / 180.0;
+    return LatLng(
+      p.latitude + (meters * math.cos(rad)) / 111320.0,
+      p.longitude + (meters * math.sin(rad)) / (111320.0 * math.cos(p.latitude * math.pi / 180.0)),
+    );
   }
 }
