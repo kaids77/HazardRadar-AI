@@ -48,11 +48,11 @@ class ReviewStep extends StatelessWidget {
           spacing: 6,
           runSpacing: 6,
           children: [
-            FlatBadge.outlined(
+            FlatBadge.tinted(
               label: '${result.riskLevel} risk',
               color: riskColor(result.riskLevel),
             ),
-            FlatBadge.outlined(
+            FlatBadge.tinted(
               label: result.aiProcessed ? 'Classified by Radar AI' : 'Classified offline',
               color: context.palette.ink,
             ),

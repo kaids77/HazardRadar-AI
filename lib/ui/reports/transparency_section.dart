@@ -240,9 +240,9 @@ class _EntryCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 if (isNew)
-                  const FlatBadge.outlined(label: 'New', color: AppColors.riskLow),
-                FlatBadge.outlined(label: entry.kindLabel, color: kindColor),
-                FlatBadge.outlined(
+                  const FlatBadge.tinted(label: 'New', color: AppColors.riskLow),
+                FlatBadge.tinted(label: entry.kindLabel, color: kindColor),
+                FlatBadge.tinted(
                   label: '${entry.riskLevel} risk',
                   color: riskColor(entry.riskLevel),
                 ),

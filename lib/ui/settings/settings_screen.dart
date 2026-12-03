@@ -222,7 +222,7 @@ class _AccountStatusBadge extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        FlatBadge.outlined(label: status, color: color),
+        FlatBadge.tinted(label: status, color: color),
         if (detail != null) ...[
           const SizedBox(height: 4),
           Text(detail, style: textTheme.bodySmall),

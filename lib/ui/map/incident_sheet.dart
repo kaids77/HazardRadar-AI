@@ -286,16 +286,16 @@ class _IncidentSheetState extends State<IncidentSheet> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FlatBadge.outlined(
+              FlatBadge.tinted(
                 label: '${incident.riskLevel} risk',
                 color: riskColor(incident.riskLevel),
               ),
-              FlatBadge.outlined(
+              FlatBadge.tinted(
                 label: '${incident.reference} · ${status.label}',
                 color: statusColor,
               ),
               if (_netVotes >= Incident.verifiedThreshold && !_quarantinedNow)
-                const FlatBadge.outlined(label: 'Verified hazard', color: AppColors.riskLow),
+                const FlatBadge.tinted(label: 'Verified hazard', color: AppColors.riskLow),
               IconButton(
                 tooltip: 'Copy reference',
                 visualDensity: VisualDensity.compact,

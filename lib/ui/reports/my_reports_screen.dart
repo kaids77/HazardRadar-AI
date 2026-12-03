@@ -507,16 +507,16 @@ class _HistoryCard extends StatelessWidget {
             runSpacing: 6,
             children: [
               if (isUpdated)
-                const FlatBadge.outlined(label: 'Updated', color: AppColors.riskLow),
-              FlatBadge.outlined(label: status.label, color: statusColor),
-              FlatBadge.outlined(
+                const FlatBadge.tinted(label: 'Updated', color: AppColors.riskLow),
+              FlatBadge.tinted(label: status.label, color: statusColor),
+              FlatBadge.tinted(
                 label: '${incident.riskLevel} risk',
                 color: riskColor(incident.riskLevel),
               ),
               if (incident.isVerified)
-                const FlatBadge.outlined(label: 'Verified', color: AppColors.riskLow),
+                const FlatBadge.tinted(label: 'Verified', color: AppColors.riskLow),
               if (!incident.aiProcessed)
-                FlatBadge.outlined(label: 'Pending AI review', color: context.palette.ink),
+                FlatBadge.tinted(label: 'Pending AI review', color: context.palette.ink),
             ],
           ),
           const SizedBox(height: 6),

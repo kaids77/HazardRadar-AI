@@ -213,13 +213,13 @@ class _QuarantineScreenState extends State<QuarantineScreen> with ReporterLookup
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            FlatBadge.outlined(label: 'Quarantined', color: context.palette.ink),
-                            FlatBadge.outlined(
+                            FlatBadge.tinted(label: 'Quarantined', color: context.palette.ink),
+                            FlatBadge.tinted(
                               label: '${incident.riskLevel} · ${incident.category}',
                               color: riskColor(incident.riskLevel),
                             ),
-                            FlatBadge.outlined(label: incident.reference, color: context.palette.ink),
-                            FlatBadge.outlined(label: '${incident.netVotes} votes', color: context.palette.ink),
+                            FlatBadge.tinted(label: incident.reference, color: context.palette.ink),
+                            FlatBadge.tinted(label: '${incident.netVotes} votes', color: context.palette.ink),
                           ],
                         ),
                         const SizedBox(height: 6),

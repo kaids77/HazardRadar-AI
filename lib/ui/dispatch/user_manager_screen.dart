@@ -200,7 +200,7 @@ class _UserRow extends StatelessWidget {
               const SizedBox(width: 6),
             ],
             if (nonActive) ...[
-              FlatBadge.outlined(label: user.accountStatus, color: statusColor),
+              FlatBadge.tinted(label: user.accountStatus, color: statusColor),
               const SizedBox(width: 6),
             ],
             Icon(Icons.chevron_right, color: palette.ink),
@@ -355,7 +355,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                     Text('$label${isSelf ? ' (you)' : ''}', style: textTheme.titleLarge),
                     Text(user.tierTitle, style: textTheme.bodyMedium),
                     const SizedBox(height: 4),
-                    FlatBadge.outlined(
+                    FlatBadge.tinted(
                       label: user.accountStatus,
                       color: blocked
                           ? AppColors.riskHigh
