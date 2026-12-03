@@ -186,7 +186,7 @@ void main() {
       ),
     );
 
-    await tester.fling(find.text('Account'), const Offset(0, 400), 1000);
+    await tester.fling(find.text('ACCOUNT'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(refreshed, 1);
   });
