@@ -10,6 +10,7 @@ import '../../services/report_limit_policy.dart';
 import '../../services/staff_auth.dart';
 import '../../theme/app_theme.dart';
 import '../account/account_sheet.dart';
+import '../account/legal_consent_dialog.dart';
 import '../account/name_dialog.dart';
 import '../account/photo_actions.dart';
 import '../common/app_logo.dart';
@@ -85,6 +86,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// True while the name dialog is open, so two triggers never stack two dialogs.
   bool _askingName = false;
+
+  /// True while the mandatory legal consent dialog is open.
+  bool _askingLegal = false;
 
   /// True after the user closes the moderator warning banner with the X button.
   bool _warnedDismissed = false;
@@ -298,6 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Starts the session, then re-checks offline-triaged reports in the background.
   Future<UserProfile> _start() async {
+    await _s.settings.load();
     final profile = await _s.session.start();
     final enricher = _s.enricher;
     if (enricher != null) unawaited(enricher.enrichPending(profile.uid));
@@ -312,10 +317,35 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchMyReports(profile);
     _watchStaffStreams(profile);
     unawaited(_syncAvatar(profile));
-    if (_needsName(profile)) {
+    if (_needsLegalConsent(profile) || _needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_promptName(profile, required: true));
+        if (mounted) unawaited(_runPostSignInGates(profile));
       });
+    }
+  }
+
+  /// Ensures a signed-in user accepts legal agreements first, then confirms their display name if missing.
+  Future<void> _runPostSignInGates(UserProfile profile, {bool requireNameIfPresent = false}) async {
+    await _ensureLegalConsent(profile);
+    if (!mounted) return;
+    if (requireNameIfPresent || _needsName(profile)) {
+      await _promptName(profile, required: true);
+    }
+  }
+
+  bool _needsLegalConsent(UserProfile profile) =>
+      _s.session.hasAccount && !_s.settings.hasAcceptedLegal(profile.uid);
+
+  Future<void> _ensureLegalConsent(UserProfile profile) async {
+    if (_askingLegal || !_needsLegalConsent(profile) || !mounted) return;
+    _askingLegal = true;
+    try {
+      final accepted = await askLegalConsent(context);
+      if (accepted && mounted) {
+        await _s.settings.acceptLegal(profile.uid);
+      }
+    } finally {
+      _askingLegal = false;
     }
   }
 
@@ -473,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchMyReports(upgraded);
     _success('Signed in with Google. You are now a ${upgraded.tierTitle}.');
     unawaited(_syncAvatar(upgraded));
-    await _promptName(upgraded, required: true);
+    await _runPostSignInGates(upgraded, requireNameIfPresent: true);
     return _latest ?? upgraded;
   }
 
@@ -753,7 +783,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _watchStaffStreams(profile);
       if (profile.isStaff) _success('Signed in as ${profile.tierTitle}.');
       unawaited(_syncAvatar(profile));
-      if (_needsName(profile)) await _promptName(profile, required: true);
+      await _runPostSignInGates(profile);
     }
     return profile;
   }
