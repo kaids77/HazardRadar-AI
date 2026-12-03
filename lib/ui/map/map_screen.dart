@@ -73,10 +73,11 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, TickerProviderStateMixin {
   final MapController _map = MapController();
   late final TileProvider _tiles = cachedTileProvider();
   AnimationController? _cameraAnim;
+  CurvedAnimation? _cameraCurve;
   StreamSubscription<List<Incident>>? _subscription;
   StreamSubscription<List<TransparencyEntry>>? _transparencySub;
   StreamSubscription<LocationFix>? _moves;
@@ -134,12 +135,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
   /// True while waiting for the user to tap a destination for a safe route.
   bool _pickingDestination = false;
   bool _routing = false;
+  bool _locating = false;
+  LatLng? _destination;
   DetourRoute? _route;
+  DetourRoute? _suggestedRoute;
+  bool _checkingReroute = false;
+  String? _rerouteCheckedKey;
 
   /// Every map notice is a problem the user can fix (location off, no route, no match).
   void _toast(String message) => showError(context, message);
 
   void _startDetour() {
+    if (_pickingDestination) {
+      setState(() => _pickingDestination = false);
+      return;
+    }
     if (_fix == null) {
       _toast('Turn on location to get a walking route from where you are.');
       return;
@@ -147,6 +157,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
     setState(() {
       _pickingDestination = true;
       _route = null;
+      _destination = null;
+      _suggestedRoute = null;
+      _rerouteCheckedKey = null;
+    });
+  }
+
+  void _clearRoute() {
+    setState(() {
+      _pickingDestination = false;
+      _route = null;
+      _destination = null;
+      _suggestedRoute = null;
+      _rerouteCheckedKey = null;
     });
   }
 
@@ -157,11 +180,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
     setState(() {
       _pickingDestination = false;
       _routing = true;
+      _suggestedRoute = null;
+      _rerouteCheckedKey = null;
     });
     try {
       final route = await detour.route(from: from, to: destination, hazards: _latest);
       if (!mounted) return;
-      setState(() => _route = route);
+      setState(() {
+        _route = route;
+        _destination = destination;
+      });
       final shown = [...route.path, ...?route.riskyDirect?.path];
       _map.fitCamera(CameraFit.coordinates(coordinates: shown, padding: const EdgeInsets.all(60)));
     } on DetourUnavailable catch (failure) {
@@ -171,6 +199,83 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
     } finally {
       if (mounted) setState(() => _routing = false);
     }
+  }
+
+  /// Checks whether the active route passes within 30 m of any High or Medium hazard.
+  /// If the route is safe, nothing happens (no reroute). If a hazard blocks the route,
+  /// fetches a safer alternative and suggests it to the commuter.
+  void _checkActiveRouteSafety() {
+    final route = _route;
+    final destination = _destination;
+    final detour = widget.detour;
+    if (route == null || destination == null || detour == null || _routing || _checkingReroute) return;
+
+    if (!route.isBlockedBy(_latest)) {
+      if (_suggestedRoute != null) {
+        setState(() {
+          _suggestedRoute = null;
+          _rerouteCheckedKey = null;
+        });
+      }
+      return;
+    }
+
+    final blockingIds = [
+      for (final h in _latest)
+        if (!h.isQuarantined &&
+            h.status != Incident.statusResolved &&
+            (h.riskLevel == 'High' || h.riskLevel == 'Medium') &&
+            DetourRoute.distanceToPathMeters(route.path, LatLng(h.latitude, h.longitude)) <
+                DetourRoute.unsafeBelowMeters)
+          h.id,
+    ]..sort();
+    final key = blockingIds.join(',');
+    if (key.isEmpty || key == _rerouteCheckedKey) return;
+
+    _rerouteCheckedKey = key;
+    _checkingReroute = true;
+    unawaited(_suggestSaferRoute(from: _currentPosition(), to: destination, current: route));
+  }
+
+  Future<void> _suggestSaferRoute({
+    required LatLng from,
+    required LatLng to,
+    required DetourRoute current,
+  }) async {
+    try {
+      final candidate = await widget.detour!.route(from: from, to: to, hazards: _latest);
+      if (!mounted || !identical(_route, current)) return;
+      final currentClearance = current.clearanceFrom(_latest) ?? 0;
+      final candidateClearance = candidate.clearanceFrom(_latest);
+      final isBetter = candidate.isSafe ||
+          candidateClearance == null ||
+          candidateClearance > currentClearance + 5;
+      if (isBetter) {
+        setState(() => _suggestedRoute = candidate);
+      }
+    } catch (_) {
+      // Quietly keep the current route if the background reroute check fails.
+    } finally {
+      _checkingReroute = false;
+    }
+  }
+
+  void _acceptSuggestedRoute() {
+    final next = _suggestedRoute;
+    if (next == null) return;
+    setState(() {
+      _route = next;
+      _suggestedRoute = null;
+      _rerouteCheckedKey = null;
+    });
+    final shown = [...next.path, ...?next.riskyDirect?.path];
+    if (shown.isNotEmpty) {
+      _map.fitCamera(CameraFit.coordinates(coordinates: shown, padding: const EdgeInsets.all(60)));
+    }
+  }
+
+  void _dismissSuggestedRoute() {
+    setState(() => _suggestedRoute = null);
   }
 
   /// Active and in-progress counts from the loaded pins, plus resolved and quarantined
@@ -318,6 +423,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
     _transparencySub?.cancel();
     _moves?.cancel();
     _chat?.dispose();
+    _cameraCurve?.dispose();
     _cameraAnim?.dispose();
     _clusterZoom.dispose();
     _map.dispose();
@@ -341,6 +447,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
       _updateNearby();
     });
     if (moved) _moveCamera(next);
+    _checkActiveRouteSafety();
   }
 
   /// Call inside setState. Shows the closest unannounced High hazard within 100 m,
@@ -394,6 +501,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
   }
 
   void _cancelCameraAnimation() {
+    final curve = _cameraCurve;
+    if (curve != null) {
+      _cameraCurve = null;
+      curve.dispose();
+    }
     final anim = _cameraAnim;
     if (anim != null) {
       _cameraAnim = null;
@@ -424,8 +536,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
       vsync: this,
       duration: const Duration(milliseconds: 260),
     );
-    _cameraAnim = controller;
     final curve = CurvedAnimation(parent: controller, curve: Curves.easeOutCubic);
+    _cameraAnim = controller;
+    _cameraCurve = curve;
     final latTween = Tween<double>(begin: startCenter.latitude, end: target.latitude);
     final lonTween = Tween<double>(begin: startCenter.longitude, end: target.longitude);
     final zoomTween = Tween<double>(begin: startZoom, end: targetZoom);
@@ -441,6 +554,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
       if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
         if (identical(_cameraAnim, controller)) {
           _cameraAnim = null;
+          _cameraCurve = null;
+          curve.dispose();
           controller.dispose();
         }
       }
@@ -476,6 +591,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
       }
       _seen = {...?seen, for (final incident in incidents) incident.id};
     });
+    _checkActiveRouteSafety();
   }
 
   List<Incident> _shownIncidents() {
@@ -508,14 +624,32 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
   }
 
   Future<void> _recenter() async {
-    await _locate();
-    final position = _fix?.position;
-    if (!mounted) return;
-    if (position == null || !philippinesBounds.contains(position)) {
-      showError(context, 'Location is off.');
+    final cached = _fix?.position;
+    if (cached != null && philippinesBounds.contains(cached)) {
+      _animateMove(cached, 16);
+      unawaited(_locate().then((_) {
+        final refreshed = _fix?.position;
+        if (!mounted || refreshed == null || !philippinesBounds.contains(refreshed)) return;
+        if (const Distance().as(LengthUnit.Meter, cached, refreshed) >= 10) {
+          _animateMove(refreshed, 16);
+        }
+      }));
       return;
     }
-    _animateMove(position, 16);
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      await _locate();
+      final position = _fix?.position;
+      if (!mounted) return;
+      if (position == null || !philippinesBounds.contains(position)) {
+        showError(context, 'Location is off.');
+        return;
+      }
+      _animateMove(position, 16);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   /// The user's live GPS position when available, falling back to the map center.
@@ -607,39 +741,45 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
             if (_route case final route?)
               PolylineLayer(
                 polylines: [
-                  // The route to take: green when it keeps clear of hazards or is a
-                  // safer alternative (even if not perfectly safe), red only when no
-                  // better route was found at all.
-                  Polyline(
-                    points: route.path,
-                    strokeWidth: 6,
-                    color: (route.isSafe || route.riskyDirect != null) ? routeSafeColor : routeRiskyColor,
-                    borderColor: context.palette.ink,
-                    borderStrokeWidth: 1.5,
-                  ),
-                  // The shortest route, in semi-transparent red when it passes a hazard.
-                  // Draw it on top so both routes are visible when they overlap.
-                  if (route.riskyDirect case final risky?)
+                  if (_suggestedRoute case final suggested?) ...[
+                    // Suggested safer alternate route in green underneath.
                     Polyline(
-                      points: risky.path,
+                      points: suggested.path,
+                      strokeWidth: 6,
+                      color: routeSafeColor,
+                      borderColor: context.palette.ink,
+                      borderStrokeWidth: 1.5,
+                    ),
+                    // Currently active route that now passes a hazard, in translucent red on top.
+                    Polyline(
+                      points: route.path,
                       strokeWidth: 3,
                       color: routeRiskyColor.withValues(alpha: 0.6),
                       borderColor: context.palette.ink.withValues(alpha: 0.4),
                       borderStrokeWidth: 0.5,
                     ),
-                ],
-              ),
-            if (_fix?.accuracyMeters case final acc? when acc > 0)
-              CircleLayer(
-                circles: [
-                  CircleMarker(
-                    point: _fix!.position,
-                    radius: acc,
-                    useRadiusInMeter: true,
-                    color: context.palette.ink.withValues(alpha: 0.08),
-                    borderColor: context.palette.ink.withValues(alpha: 0.3),
-                    borderStrokeWidth: 1.2,
-                  ),
+                  ] else ...[
+                    // The route to take: green when it keeps clear of hazards or is a
+                    // safer alternative (even if not perfectly safe), red only when no
+                    // better route was found at all.
+                    Polyline(
+                      points: route.path,
+                      strokeWidth: 6,
+                      color: (route.isSafe || route.riskyDirect != null) ? routeSafeColor : routeRiskyColor,
+                      borderColor: context.palette.ink,
+                      borderStrokeWidth: 1.5,
+                    ),
+                    // The shortest route, in semi-transparent red when it passes a hazard.
+                    // Draw it on top so both routes are visible when they overlap.
+                    if (route.riskyDirect case final risky?)
+                      Polyline(
+                        points: risky.path,
+                        strokeWidth: 3,
+                        color: routeRiskyColor.withValues(alpha: 0.6),
+                        borderColor: context.palette.ink.withValues(alpha: 0.4),
+                        borderStrokeWidth: 0.5,
+                      ),
+                  ],
                 ],
               ),
             if (_fix != null || (_route != null && _route!.path.isNotEmpty))
@@ -723,6 +863,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
                     title: 'High-risk hazard nearby',
                     detail: '${nearby.incident.category} about ${nearby.meters.round()} m from you. Tap to open.',
                     dismissTooltip: 'Dismiss nearby alert',
+                    onDetour: widget.detour != null && _route == null
+                        ? () {
+                            setState(() => _nearby = null);
+                            _startDetour();
+                          }
+                        : null,
                     onOpen: () {
                       setState(() => _nearby = null);
                       _focus(nearby.incident);
@@ -771,27 +917,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
                 const SizedBox(height: 8),
                 MapLabel(text: _gpsLabel),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MapSquareButton(
-                      icon: Icons.add,
-                      tooltip: 'Zoom in',
-                      onPressed: () => _animateMove(_map.camera.center, (_map.camera.zoom + 1).clamp(5.0, 19.0)),
-                    ),
-                    const SizedBox(width: 8),
-                    MapSquareButton(
-                      icon: Icons.remove,
-                      tooltip: 'Zoom out',
-                      onPressed: () => _animateMove(_map.camera.center, (_map.camera.zoom - 1).clamp(5.0, 19.0)),
-                    ),
-                  ],
+                MapSquareButton(
+                  icon: Icons.my_location,
+                  tooltip: 'Recenter on me',
+                  loading: _locating,
+                  onPressed: _recenter,
                 ),
-                const SizedBox(height: 8),
-                MapSquareButton(icon: Icons.my_location, tooltip: 'Recenter on me', onPressed: _recenter),
                 if (widget.detour != null) ...[
                   const SizedBox(height: 8),
-                  MapSquareButton(icon: Icons.alt_route, tooltip: 'Safe walking route', onPressed: _startDetour),
+                  MapSquareButton(
+                    icon: Icons.alt_route,
+                    tooltip: _pickingDestination ? 'Cancel destination picking' : 'Safe walking route',
+                    active: _pickingDestination,
+                    onPressed: _startDetour,
+                  ),
                 ],
               ],
             ),
@@ -811,10 +950,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Sing
                 : _route!.summary,
         actionLabel: _routing ? null : (_pickingDestination ? 'Cancel' : 'Clear route'),
         route: _routing || _pickingDestination ? null : _route,
-        onAction: () => setState(() {
-          _pickingDestination = false;
-          _route = null;
-        }),
+        suggestedRoute: _routing || _pickingDestination ? null : _suggestedRoute,
+        onAction: _clearRoute,
+        onAcceptSuggested: _acceptSuggestedRoute,
+        onDismissSuggested: _dismissSuggestedRoute,
       );
 
   /// A rounded square block with the pin count, in the color of the most severe member.
@@ -927,20 +1066,39 @@ const Color routeSafeColor = AppColors.success;
 const Color routeRiskyColor = AppColors.riskHigh;
 
 /// Rounded route status block with one action (Cancel or Clear route). With a planned
-/// [route] it adds a key for the green and red lines on the map.
+/// [route] it adds a key for the green and red lines on the map, and when a hazard blocks
+/// the active route it surfaces a one-tap suggestion to switch to [suggestedRoute].
 class _RoutePanel extends StatelessWidget {
-  const _RoutePanel({required this.text, required this.actionLabel, required this.onAction, this.route});
+  const _RoutePanel({
+    required this.text,
+    required this.actionLabel,
+    required this.onAction,
+    this.route,
+    this.suggestedRoute,
+    this.onAcceptSuggested,
+    this.onDismissSuggested,
+  });
 
   final String text;
   final String? actionLabel;
   final VoidCallback onAction;
   final DetourRoute? route;
+  final DetourRoute? suggestedRoute;
+  final VoidCallback? onAcceptSuggested;
+  final VoidCallback? onDismissSuggested;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final route = this.route;
-    final swatch = route == null ? context.palette.sage : ((route.isSafe || route.riskyDirect != null) ? routeSafeColor : routeRiskyColor);
+    final suggested = suggestedRoute;
+    final showGreen = route != null && (route.isSafe || route.riskyDirect != null || suggested != null);
+    final showRed = route != null && (!route.isSafe || route.riskyDirect != null || suggested != null);
+    final swatch = route == null
+        ? context.palette.sage
+        : (suggested != null
+            ? routeRiskyColor
+            : ((route.isSafe || route.riskyDirect != null) ? routeSafeColor : routeRiskyColor));
     return Container(
       decoration: BoxDecoration(
         color: context.palette.paper,
@@ -972,6 +1130,56 @@ class _RoutePanel extends StatelessWidget {
                 ),
             ],
           ),
+          if (suggested != null) ...[
+            const SizedBox(height: 6),
+            Container(
+              decoration: BoxDecoration(
+                color: routeSafeColor.withValues(alpha: 0.12),
+                borderRadius: AppTheme.radiusSm,
+              ),
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Hazard on your route — safer detour available.',
+                    style: textTheme.labelMedium?.copyWith(color: routeSafeColor, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(suggested.summary, style: textTheme.bodySmall),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (onDismissSuggested != null)
+                        TextButton(
+                          onPressed: onDismissSuggested,
+                          style: TextButton.styleFrom(
+                            foregroundColor: context.palette.ink,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Keep current'),
+                        ),
+                      if (onAcceptSuggested != null) ...[
+                        const SizedBox(width: 4),
+                        FilledButton(
+                          onPressed: onAcceptSuggested,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: routeSafeColor,
+                            foregroundColor: AppColors.cream,
+                            visualDensity: VisualDensity.compact,
+                            shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusSm),
+                          ),
+                          child: const Text('Switch route'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
           if (route != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -979,8 +1187,8 @@ class _RoutePanel extends StatelessWidget {
                 spacing: 12,
                 runSpacing: 4,
                 children: [
-                  if (route.isSafe || route.riskyDirect != null) _key(textTheme, routeSafeColor, 'Suggested safe route'),
-                  if (!route.isSafe || route.riskyDirect != null) _key(textTheme, routeRiskyColor, 'Passes a hazard'),
+                  if (showGreen) _key(textTheme, routeSafeColor, 'Suggested safe route'),
+                  if (showRed) _key(textTheme, routeRiskyColor, 'Passes a hazard'),
                 ],
               ),
             ),

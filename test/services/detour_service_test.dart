@@ -103,6 +103,67 @@ void main() {
     await chat.send('Safest way to the market?', incidents: const [], around: _from);
     expect(chat.messages.last.actions, contains(const PlanDetour()));
   });
+
+  test('clearanceFrom and isBlockedBy flag only nearby active High/Medium hazards', () {
+    const route = DetourRoute(
+      path: [LatLng(10.3236, 123.9322), LatLng(10.3300, 123.9322)],
+      distanceMeters: 710,
+      durationSeconds: 540,
+    );
+
+    // No hazards -> safe.
+    expect(route.clearanceFrom(const []), isNull);
+    expect(route.isBlockedBy(const []), isFalse);
+
+    // Far High hazard (~300 m east) -> safe, no reroute needed.
+    const farHazard = Incident(
+      id: 'far',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9350,
+      netVotes: 0,
+    );
+    expect(route.clearanceFrom([farHazard]), greaterThan(200));
+    expect(route.isBlockedBy([farHazard]), isFalse);
+
+    // Low-risk, resolved, or quarantined hazard right on path -> ignored.
+    const lowOnPath = Incident(
+      id: 'low',
+      category: 'Pothole',
+      riskLevel: 'Low',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: 0,
+    );
+    const resolvedOnPath = Incident(
+      id: 'res',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: 0,
+      status: Incident.statusResolved,
+    );
+    const quarantinedOnPath = Incident(
+      id: 'quar',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: -3,
+      visibility: Incident.visibilityQuarantined,
+    );
+    expect(route.isBlockedBy([lowOnPath, resolvedOnPath, quarantinedOnPath]), isFalse);
+
+    // Active High hazard directly on the segment -> blocked (< 30 m).
+    expect(route.clearanceFrom([_h('hit', 'High')]), lessThan(1));
+    expect(route.isBlockedBy([_h('hit', 'High')]), isTrue);
+  });
 }
 
 class _Echo implements ChatService {

@@ -155,27 +155,51 @@ class MapLegend extends StatelessWidget {
 
 /// A rounded map action button, sage with an ink icon and subtle border.
 class MapSquareButton extends StatelessWidget {
-  const MapSquareButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
+  const MapSquareButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.active = false,
+    this.loading = false,
+  });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool active;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final bg = active ? palette.ink : palette.sage;
+    final fg = active ? palette.paper : palette.ink;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: context.palette.sage,
+        color: bg,
         shape: RoundedRectangleBorder(
           borderRadius: AppTheme.radiusMd,
-          side: BorderSide(color: context.palette.ink.withValues(alpha: 0.3), width: 1.2),
+          side: BorderSide(color: palette.ink.withValues(alpha: active ? 0.9 : 0.3), width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onPressed,
+          onTap: loading ? null : onPressed,
           borderRadius: AppTheme.radiusMd,
-          child: SizedBox(width: 48, height: 48, child: Icon(icon, color: context.palette.ink)),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: loading
+                ? Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: fg),
+                    ),
+                  )
+                : Icon(icon, color: fg),
+          ),
         ),
       ),
     );
@@ -216,6 +240,7 @@ class NewHighRiskBanner extends StatelessWidget {
     required this.incident,
     required this.onOpen,
     required this.onDismiss,
+    this.onDetour,
     this.title = 'New high-risk report',
     this.detail,
     this.dismissTooltip = 'Dismiss',
@@ -224,6 +249,7 @@ class NewHighRiskBanner extends StatelessWidget {
   final Incident incident;
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
+  final VoidCallback? onDetour;
   final String title;
 
   /// Defaults to "category · reference. Tap to open."
@@ -256,6 +282,19 @@ class NewHighRiskBanner extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onDetour != null)
+                TextButton(
+                  onPressed: onDetour,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.onError,
+                    backgroundColor: AppColors.onError.withValues(alpha: 0.12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusSm),
+                  ),
+                  child: const Text('Safe route'),
+                ),
               IconButton(
                 tooltip: dismissTooltip,
                 onPressed: onDismiss,

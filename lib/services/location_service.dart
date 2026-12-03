@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -56,6 +57,16 @@ class GeolocatorLocationService implements LocationProvider {
       _lastFix = fix;
       return fix;
     } catch (_) {
+      if (!kIsWeb) {
+        try {
+          final last = await Geolocator.getLastKnownPosition();
+          if (last != null) {
+            final fix = _toFix(last);
+            _lastFix = fix;
+            return fix;
+          }
+        } catch (_) {}
+      }
       return _lastFix;
     }
   }

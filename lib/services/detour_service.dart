@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../geo/philippines.dart';
@@ -33,6 +35,58 @@ class DetourRoute {
 
   /// True when the route keeps at least [unsafeBelowMeters] from every High or Medium hazard.
   bool get isSafe => clearanceMeters == null || clearanceMeters! >= unsafeBelowMeters;
+
+  /// Smallest distance in meters from [path] to any active High or Medium hazard,
+  /// or null when [path] is empty or no relevant hazards are present.
+  double? clearanceFrom(Iterable<Incident> hazards) {
+    if (path.isEmpty) return null;
+    double? best;
+    for (final h in hazards) {
+      if (h.isQuarantined || h.status == Incident.statusResolved) continue;
+      if (h.riskLevel != 'High' && h.riskLevel != 'Medium') continue;
+      final d = distanceToPathMeters(path, LatLng(h.latitude, h.longitude));
+      if (best == null || d < best) best = d;
+    }
+    return best;
+  }
+
+  /// True only when an active High or Medium hazard lies within [unsafeBelowMeters]
+  /// of this route. Safe routes return false so no unnecessary reroute is triggered.
+  bool isBlockedBy(Iterable<Incident> hazards) {
+    final clearance = clearanceFrom(hazards);
+    return clearance != null && clearance < unsafeBelowMeters;
+  }
+
+  /// Distance in meters from [point] to the nearest point on the polyline [path],
+  /// matching `distanceToPathMeters` in `proxy/src/detour.js`.
+  static double distanceToPathMeters(List<LatLng> path, LatLng point) {
+    if (path.isEmpty) return double.infinity;
+    if (path.length == 1) {
+      return const Distance().as(LengthUnit.Meter, path.first, point);
+    }
+    var best = double.infinity;
+    for (var i = 1; i < path.length; i++) {
+      final d = _distanceToSegmentMeters(point, path[i - 1], path[i]);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  static double _distanceToSegmentMeters(LatLng p, LatLng a, LatLng b) {
+    const mPerDegLat = 111320.0;
+    final mPerDegLon = mPerDegLat * math.cos(p.latitude * math.pi / 180.0);
+    final ax = (a.longitude - p.longitude) * mPerDegLon;
+    final ay = (a.latitude - p.latitude) * mPerDegLat;
+    final bx = (b.longitude - p.longitude) * mPerDegLon;
+    final by = (b.latitude - p.latitude) * mPerDegLat;
+    final dx = bx - ax;
+    final dy = by - ay;
+    final lenSq = dx * dx + dy * dy;
+    final t = lenSq == 0 ? 0.0 : (-(ax * dx + ay * dy) / lenSq).clamp(0.0, 1.0);
+    final rx = ax + t * dx;
+    final ry = ay + t * dy;
+    return math.sqrt(rx * rx + ry * ry);
+  }
 
   /// True when this route is a meaningfully safer alternative to the direct route,
   /// even if it still passes within [unsafeBelowMeters] of a hazard.
