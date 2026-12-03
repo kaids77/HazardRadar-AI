@@ -21,6 +21,7 @@ class LocationStep extends StatefulWidget {
 class _LocationStepState extends State<LocationStep> {
   final MapController _map = MapController();
   late final TileProvider _tiles = cachedTileProvider();
+  bool _dragging = false;
 
   @override
   void dispose() {
@@ -29,8 +30,13 @@ class _LocationStepState extends State<LocationStep> {
   }
 
   void _onMapEvent(MapEvent event) {
+    if (event is MapEventMoveStart && !_dragging) {
+      setState(() => _dragging = true);
+      return;
+    }
     // Snap the map back onto the clamped pin when a drag ends beyond 100 m.
     if (event is! MapEventMoveEnd && event is! MapEventFlingAnimationEnd) return;
+    if (_dragging) setState(() => _dragging = false);
     final pin = widget.draft.pin;
     if (pin == null) return;
     if (const Distance().as(LengthUnit.Meter, event.camera.center, pin) > 0.5) {
@@ -80,9 +86,9 @@ class _LocationStepState extends State<LocationStep> {
                             point: fix.position,
                             radius: ReportDraft.maxPinShiftMeters,
                             useRadiusInMeter: true,
-                            color: Colors.transparent,
-                            borderColor: context.palette.ink,
-                            borderStrokeWidth: 1.5,
+                            color: context.palette.ink.withValues(alpha: 0.04),
+                            borderColor: context.palette.ink.withValues(alpha: 0.35),
+                            borderStrokeWidth: 1.4,
                           ),
                         ],
                       ),
@@ -93,14 +99,18 @@ class _LocationStepState extends State<LocationStep> {
                             width: 12,
                             height: 12,
                             child: DecoratedBox(
-                              decoration: BoxDecoration(color: context.palette.ink, shape: BoxShape.circle),
+                              decoration: BoxDecoration(
+                                color: context.palette.ink,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: context.palette.paper, width: 2),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const IgnorePointer(child: Center(child: _Crosshair())),
+                  IgnorePointer(child: Center(child: _LocationPin(lifting: _dragging))),
                 ],
               ),
             ),
@@ -139,19 +149,60 @@ class _LocationStepState extends State<LocationStep> {
   }
 }
 
-/// A rounded crosshair: red-orange with an ink outline.
-class _Crosshair extends StatelessWidget {
-  const _Crosshair();
+/// Precision drop-pin centered on the exact pinned coordinate: a small target dot
+/// marks the street point while a teardrop hazard pin points right at it and lifts
+/// smoothly while the user drags the map.
+class _LocationPin extends StatelessWidget {
+  const _LocationPin({required this.lifting});
+
+  final bool lifting;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        color: AppColors.redOrange,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: context.palette.ink, width: 2),
+    final paper = context.palette.paper;
+    final ink = context.palette.ink;
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          // Ground shadow ellipse directly at the exact pinned point.
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            width: lifting ? 12 : 16,
+            height: lifting ? 5 : 6,
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: lifting ? 0.22 : 0.34),
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          // Exact center target dot so the user can see the precise spot on the street.
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: AppColors.riskHigh,
+              shape: BoxShape.circle,
+              border: Border.all(color: paper, width: 1.5),
+            ),
+          ),
+          // Teardrop location pin whose tip meets the exact target dot (lifts while dragging).
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            bottom: lifting ? 26 : 19,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(Icons.location_on, size: 42, color: paper),
+                const Icon(Icons.location_on, size: 36, color: AppColors.riskHigh),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

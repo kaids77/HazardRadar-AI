@@ -153,6 +153,7 @@ void main() {
 
     expect(find.text('Step 1 of 4: Location'), findsOneWidget);
     expect(find.text('±4 m'), findsOneWidget);
+    expect(find.byIcon(Icons.location_on), findsWidgets);
     await _tapNext(tester);
 
     expect(find.text('Step 2 of 4: Photo'), findsOneWidget);

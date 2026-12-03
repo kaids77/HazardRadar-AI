@@ -286,5 +286,41 @@ void main() {
     expect(find.text('5'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+    // Badges float over the corner of the text rather than scaling labels unevenly inside FittedBox.
+    expect(find.descendant(of: find.byType(TabBar), matching: find.byType(FittedBox)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DispatchScreen sub-tabs keep uniform text without overflow on a narrow 360px phone width',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const admin = UserProfile(uid: 'adm', role: 'ADMIN', tier: 5, accountStatus: 'ACTIVE');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: DispatchScreen(
+            profile: admin,
+            dispatch: _Repo([_i('a', 'High')]),
+            queueCount: 7,
+            queueUrgent: true,
+            tabCounts: const {'Quarantine': 1, 'Users': 1, 'Analytics': 1},
+            urgentTabs: const {'Quarantine', 'Analytics'},
+            staffTabs: const [('Quarantine', SizedBox())],
+            adminTabs: const [('Users', SizedBox()), ('Analytics', SizedBox())],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final label in const ['Queue', 'Quarantine', 'Users', 'Analytics']) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.byKey(ValueKey('subtab-badge-$label')), findsOneWidget);
+    }
   });
 }

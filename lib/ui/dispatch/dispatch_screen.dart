@@ -66,8 +66,11 @@ class DispatchScreen extends StatelessWidget {
             color: context.palette.paper,
             child: TabBar(
               isScrollable: false,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
               labelColor: context.palette.ink,
               unselectedLabelColor: context.palette.ink,
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
               indicator: BoxDecoration(
                 color: context.palette.sage,
                 borderRadius: AppTheme.radiusSm,
@@ -104,22 +107,31 @@ class _SubTabLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (count <= 0) return Text(label, overflow: TextOverflow.ellipsis);
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          const SizedBox(width: 6),
-          CountBadge(
+    final text = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (count <= 0) return text;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: text,
+        ),
+        Positioned(
+          right: -12,
+          top: -8,
+          child: CountBadge(
             key: ValueKey('subtab-badge-$label'),
             count: count,
             urgent: urgent,
             semanticLabel: '$count items in $label',
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
