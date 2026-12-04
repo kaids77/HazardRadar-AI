@@ -12,14 +12,13 @@ import '../common/feedback.dart';
 ///   section, not here.
 /// - Google accounts see their name and email, "Check staff access", and, for staff,
 ///   "Set staff password" so the email form also works with their Google email.
-/// - Email staff accounts see who is signed in and Sign out.
+/// - Email staff accounts see who is signed in. Sign out is at the bottom of Settings.
 class StaffSignInSection extends StatefulWidget {
   const StaffSignInSection({
     super.key,
     required this.profile,
     required this.isEmailSession,
     required this.onSignIn,
-    required this.onSignOut,
     this.googleEmail,
     this.hasPassword = false,
     this.onCheckAccess,
@@ -44,7 +43,6 @@ class StaffSignInSection extends StatefulWidget {
   /// Adds or changes the staff password. Throws [StaffSignInFailed]. Null hides the button.
   final Future<void> Function(String password)? onSetPassword;
 
-  final Future<void> Function() onSignOut;
 
   @override
   State<StaffSignInSection> createState() => _StaffSignInSectionState();
@@ -72,11 +70,6 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
         shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
       );
 
-  ButtonStyle get _signOutOutline => OutlinedButton.styleFrom(
-        foregroundColor: AppColors.error,
-        side: const BorderSide(color: AppColors.error, width: 1.4),
-        shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
-      );
 
   /// The user's Google name, then their email, for messages.
   String get _who {
@@ -114,9 +107,12 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
     try {
       final profile = await widget.onSignIn(_email.text, _password.text);
       _password.clear();
-      if (mounted && !profile.isStaff) {
+      if (!mounted) return;
+      if (!profile.isStaff) {
         _say('Signed in, but this account has no staff role yet. Ask an admin.', FeedbackTone.error);
+        return;
       }
+      _closeSheet();
     } on StaffSignInFailed catch (failure) {
       if (mounted) _say(failure.message, FeedbackTone.error);
     } catch (_) {
@@ -124,6 +120,13 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Closes the bottom sheet this form sits in (Settings opens it in one), once the
+  /// action is done. Removes this route only, even if a dialog opened on top of it.
+  void _closeSheet() {
+    final route = ModalRoute.of(context);
+    if (route is PopupRoute && route.isActive) Navigator.of(context).removeRoute(route);
   }
 
   Future<void> _setPassword() async {
@@ -215,13 +218,6 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
           style: textTheme.bodySmall,
         ),
       ],
-      const SizedBox(height: 8),
-      OutlinedButton(onPressed: _busy ? null : widget.onSignOut, style: _signOutOutline, child: const Text('Sign out')),
-      const SizedBox(height: 4),
-      Text(
-        'Your points and reports stay on this Google account. After signing out you browse as a guest.',
-        style: textTheme.bodySmall,
-      ),
     ];
   }
 
@@ -229,8 +225,6 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
         const Text('Staff account', style: _heading),
         const SizedBox(height: 8),
         Text('Signed in as ${widget.profile.tierTitle}.', style: Theme.of(context).textTheme.bodyMedium),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: _busy ? null : widget.onSignOut, style: _signOutOutline, child: const Text('Sign out')),
       ];
 
   List<Widget> _guestBlock() {
@@ -240,7 +234,7 @@ class _StaffSignInSectionState extends State<StaffSignInSection> {
       const SizedBox(height: 4),
       Text(
         'Sign in with the email account the city gave you. A Google admin can use their Google email '
-        'here after setting a staff password in Settings. This replaces the guest session on this phone.',
+        'here after setting a staff password in Settings.',
         style: textTheme.bodySmall,
       ),
       const SizedBox(height: 8),

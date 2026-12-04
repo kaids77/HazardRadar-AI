@@ -30,6 +30,7 @@ class SettingsScreen extends StatelessWidget {
     this.onCreditName,
     this.staffSection,
     this.onRefresh,
+    this.onSignOut,
   });
 
   final UserProfile profile;
@@ -59,6 +60,10 @@ class SettingsScreen extends StatelessWidget {
 
   /// Reloads the profile (level, role) on pull-to-refresh.
   final Future<void> Function()? onRefresh;
+
+  /// Signs a Google or staff email account out (back to a guest). Shown at the very
+  /// bottom of Settings, only for accounts. Null hides it.
+  final Future<void> Function()? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +240,28 @@ class SettingsScreen extends StatelessWidget {
                     child: staffSection!,
                   ),
                 ),
+              ],
+              if (hasAccount && onSignOut != null) ...[
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  key: const ValueKey('settings-sign-out'),
+                  onPressed: onSignOut,
+                  icon: const Icon(Icons.logout, size: 20),
+                  label: const Text('Sign out'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error, width: 1.4),
+                    shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your points and reports stay on your account. After signing out you browse as a guest.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
               ],
             ],
           ),

@@ -663,6 +663,8 @@ class _HomeScreenState extends State<HomeScreen> {
           urgentTabs: {
             if (_quarantineCount > 0) 'Quarantine',
             if (_dispatchUrgentCount > 0) 'Analytics',
+            // Warned, suspended, or banned users need an admin's attention, like the others.
+            if (_flaggedUsersCount > 0) 'Users',
           },
           staffTabs: [
             if (_s.moderation case final moderation?)
@@ -709,8 +711,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   await staffAuth.setPassword(password);
                   if (mounted) setState(() {});
                 },
-                onSignOut: _signOutStaff,
               ),
+        onSignOut: staffAuth == null ? null : _signOutStaff,
       ),
     ];
     final tab = _tab.clamp(0, pages.length - 1);

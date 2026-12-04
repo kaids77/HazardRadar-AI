@@ -88,8 +88,9 @@ Future<void> showCommunityGuidelinesSheet(BuildContext context) => _showDocSheet
         ),
         _DocSection(
           heading: 'Community voting',
-          body: 'Confirming a real hazard adds trust; reports reaching +3 net votes are marked Verified. '
-              'Reports downvoted to -3 net votes are moved to Quarantine for moderator review.',
+          body: 'Each vote adds points: 1 from a Level 2 Civic Scout, 2 from a Level 3 Sentinel or city staff. '
+              'Reports reaching +3 points are marked Verified. Reports voted down to -3 points are moved to '
+              'Quarantine for moderator review.',
         ),
         _DocSection(
           heading: 'Respectful evidence',

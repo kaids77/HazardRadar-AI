@@ -219,7 +219,7 @@ class _QuarantineScreenState extends State<QuarantineScreen> with ReporterLookup
                               color: riskColor(incident.riskLevel),
                             ),
                             FlatBadge.tinted(label: incident.reference, color: context.palette.ink),
-                            FlatBadge.tinted(label: '${incident.netVotes} votes', color: context.palette.ink),
+                            FlatBadge.tinted(label: '${incident.netVotes} vote points', color: context.palette.ink),
                           ],
                         ),
                         const SizedBox(height: 6),

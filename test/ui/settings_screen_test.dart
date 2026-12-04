@@ -9,7 +9,13 @@ import 'package:hazardradarai/ui/settings/settings_screen.dart';
 
 const _scout = UserProfile(uid: 'u', role: 'CITIZEN', tier: 2, accountStatus: 'ACTIVE', displayName: 'Charlie M');
 
-Future<AppSettings> _pump(WidgetTester tester, {ThemeData? theme, ValueChanged<bool>? onCreditName}) async {
+Future<AppSettings> _pump(
+  WidgetTester tester, {
+  ThemeData? theme,
+  ValueChanged<bool>? onCreditName,
+  Future<void> Function()? onSignOut,
+  bool hasAccount = true,
+}) async {
   final settings = AppSettings(MemorySettingsStore());
   await tester.pumpWidget(
     MaterialApp(
@@ -19,12 +25,13 @@ Future<AppSettings> _pump(WidgetTester tester, {ThemeData? theme, ValueChanged<b
           profile: _scout,
           settings: settings,
           name: 'Charlie M',
-          hasAccount: true,
+          hasAccount: hasAccount,
           onAccount: () {},
           onEditName: () {},
           onChangePhoto: () {},
           onCreditName: onCreditName,
           staffSection: const Text('Staff section'),
+          onSignOut: onSignOut,
         ),
       ),
     ),
@@ -182,5 +189,20 @@ void main() {
     Navigator.of(tester.element(find.text('Staff section'))).pop();
     await tester.pumpAndSettle();
     expect(find.text('Staff section'), findsNothing);
+  });
+
+  testWidgets('Sign out sits at the bottom of Settings for accounts only', (tester) async {
+    var signedOut = false;
+    await _pump(tester, onSignOut: () async => signedOut = true);
+    final button = find.byKey(const ValueKey('settings-sign-out'));
+    await tester.scrollUntilVisible(button, 200);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pump();
+    expect(signedOut, isTrue);
+
+    await _pump(tester, onSignOut: () async {}, hasAccount: false);
+    expect(find.byKey(const ValueKey('settings-sign-out'), skipOffstage: false), findsNothing);
   });
 }

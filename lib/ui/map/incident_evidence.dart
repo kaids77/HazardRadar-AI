@@ -189,7 +189,8 @@ class EvidenceDetails extends StatelessWidget {
       UserProfile(uid: '', role: '', tier: tier, accountStatus: '').tierTitle;
 }
 
-/// Net votes against the +3 verification threshold.
+/// Net vote points against the +3 verification threshold. Level 2 votes count 1 point,
+/// Level 3 and up (Sentinels and staff) count 2, as in `voteValues()` in firestore.rules.
 class VoteTally extends StatelessWidget {
   const VoteTally({super.key, required this.netVotes});
 
@@ -201,16 +202,26 @@ class VoteTally extends StatelessWidget {
     final verified = netVotes >= Incident.verifiedThreshold;
     final label = verified
         ? 'Verified by the community'
-        : '${Incident.verifiedThreshold - netVotes} more to verify';
-    return Row(
+        : '${Incident.verifiedThreshold - netVotes} more points to verify';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Community votes', style: textTheme.labelLarge),
-        const Spacer(),
+        Row(
+          children: [
+            Text('Community votes', style: textTheme.labelLarge),
+            const Spacer(),
+            Text(
+              '${netVotes > 0 ? '+' : ''}$netVotes points · $label',
+              style: verified
+                  ? textTheme.bodySmall?.copyWith(color: AppColors.riskLow, fontWeight: FontWeight.w700)
+                  : textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
         Text(
-          '${netVotes > 0 ? '+' : ''}$netVotes net · $label',
-          style: verified
-              ? textTheme.bodySmall?.copyWith(color: AppColors.riskLow, fontWeight: FontWeight.w700)
-              : textTheme.bodySmall,
+          'Level 2 votes count 1 point. Level 3 Sentinels and city staff count 2.',
+          style: textTheme.bodySmall?.copyWith(color: context.palette.ink.withValues(alpha: 0.7)),
         ),
       ],
     );
