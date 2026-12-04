@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../models/report.dart';
+import '../../../models/triage_result.dart';
 import '../../../services/location_service.dart';
 import '../../../services/photo_service.dart';
 import '../../../services/report_service.dart';
@@ -36,16 +38,42 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
   bool _noLocation = false;
   String? _error;
 
+  WizardStep? _lastStep;
+  bool _hadFix = false;
+  CompressedPhoto? _lastPhoto;
+  TriageResult? _lastTriage;
+
   @override
   void initState() {
     super.initState();
+    _draft.addListener(_onDraftChanged);
     _locate();
   }
 
   @override
   void dispose() {
+    _draft.removeListener(_onDraftChanged);
     _draft.dispose();
     super.dispose();
+  }
+
+  /// Rebuilds the wizard scaffold only when the step, GPS fix presence, photo,
+  /// or AI triage result changes — so dragging the location map pin at 60-120 Hz only
+  /// updates the coordinate chips in [LocationStep] instead of rebuilding the whole screen.
+  void _onDraftChanged() {
+    final hasFix = _draft.fix != null;
+    final photo = _draft.photo;
+    final triage = _draft.triage;
+    if (_draft.step != _lastStep ||
+        hasFix != _hadFix ||
+        !identical(photo, _lastPhoto) ||
+        !identical(triage, _lastTriage)) {
+      _lastStep = _draft.step;
+      _hadFix = hasFix;
+      _lastPhoto = photo;
+      _lastTriage = triage;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _locate() async {
@@ -60,18 +88,22 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
     _draft.setFix(fix);
   }
 
-  Future<void> _takePhoto() async {
+  Future<void> _takePhoto() => _capturePhoto(widget.photos.takePhoto, 'Could not use the camera.');
+
+  Future<void> _pickFromGallery() => _capturePhoto(widget.photos.pickFromGallery, 'Could not pick the photo.');
+
+  Future<void> _capturePhoto(Future<CompressedPhoto?> Function() capture, String failureMessage) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final photo = await widget.photos.takePhoto();
+      final photo = await capture();
       if (photo != null) _draft.setPhoto(photo);
     } on PhotoTooLargeException {
       _fail('That photo is too large to send. Try again.');
     } catch (error) {
-      _fail('Could not use the camera.', error);
+      _fail(failureMessage, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,28 +162,25 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Report a hazard')),
       body: SafeArea(
-        child: ListenableBuilder(
-          listenable: _draft,
-          builder: (context, _) => Column(
-            children: [
-              WizardStepper(step: _draft.step),
-              Expanded(child: _body()),
-              if (_error != null && !(_draft.step == WizardStep.review && _draft.triage == null))
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: FeedbackMessage.error(_error!, onDismiss: () => setState(() => _error = null)),
-                ),
-              _NavBar(
-                showBack: _draft.step != WizardStep.location,
-                primaryLabel: _draft.step == WizardStep.review ? 'Publish report' : 'Next',
-                busy: _busy,
-                onBack: _busy ? null : _draft.back,
-                onPrimary: _busy || (_draft.step == WizardStep.review && _draft.triage == null)
-                    ? null
-                    : (_draft.step == WizardStep.review ? _publish : _next),
+        child: Column(
+          children: [
+            WizardStepper(step: _draft.step),
+            Expanded(child: _body()),
+            if (_error != null && !(_draft.step == WizardStep.review && _draft.triage == null))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: FeedbackMessage.error(_error!, onDismiss: () => setState(() => _error = null)),
               ),
-            ],
-          ),
+            _NavBar(
+              showBack: _draft.step != WizardStep.location,
+              primaryLabel: _draft.step == WizardStep.review ? 'Publish report' : 'Next',
+              busy: _busy,
+              onBack: _busy ? null : _draft.back,
+              onPrimary: _busy || (_draft.step == WizardStep.review && _draft.triage == null)
+                  ? null
+                  : (_draft.step == WizardStep.review ? _publish : _next),
+            ),
+          ],
         ),
       ),
     );
@@ -175,7 +204,12 @@ class _ReportWizardScreenState extends State<ReportWizardScreen> {
     }
     return switch (_draft.step) {
       WizardStep.location => LocationStep(draft: _draft),
-      WizardStep.photo => PhotoStep(draft: _draft, onTakePhoto: _takePhoto, busy: _busy),
+      WizardStep.photo => PhotoStep(
+          draft: _draft,
+          onTakePhoto: _takePhoto,
+          onPickFromGallery: _pickFromGallery,
+          busy: _busy,
+        ),
       WizardStep.notes => NotesStep(draft: _draft),
       WizardStep.review => ReviewStep(draft: _draft, onRetry: _review, error: _error),
     };

@@ -52,6 +52,9 @@ UserProfile _profile({int tier = 2, int ctp = 120, int total = 10, int resolved 
     );
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
+  tester.view.physicalSize = const Size(900, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: Scaffold(body: child)));
   await tester.pump();
 }
@@ -100,6 +103,31 @@ void main() {
     expect(find.text('Pothole · HZD-AAAAAA'), findsNothing);
   });
 
+  testWidgets('tapping a history card invokes onOpenIncident', (tester) async {
+    Incident? opened;
+    await _pump(
+      tester,
+      MyReportsScreen(
+        profile: _profile(),
+        reports: _Repo(reports),
+        onOpenIncident: (incident) => opened = incident,
+      ),
+    );
+
+    await tester.tap(find.text('Pothole · HZD-AAAAAA'));
+    await tester.pump();
+    expect(opened?.id, 'aaaaaa1');
+
+    await tester.enterText(find.byKey(const ValueKey('my-reports-search')), 'Patched by crew B');
+    await tester.pump();
+    expect(find.text('Pothole · HZD-CCCCCC'), findsOneWidget);
+    expect(find.text('Pothole · HZD-AAAAAA'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear my reports search'));
+    await tester.pump();
+    expect(find.text('Pothole · HZD-AAAAAA'), findsOneWidget);
+  });
+
   testWidgets('a Sentinel without a badge picks one', (tester) async {
     String? picked;
     await _pump(
@@ -112,8 +140,23 @@ void main() {
     );
 
     expect(find.text('Choose your focus badge'), findsOneWidget);
+    expect(find.byKey(const ValueKey('focus-badge-reminder')), findsOneWidget);
     await tester.tap(find.textContaining('Grid Guardian'));
     expect(picked, 'Grid Guardian');
+  });
+
+  testWidgets('highlights updated reports with an Updated badge and header count', (tester) async {
+    await _pump(
+      tester,
+      MyReportsScreen(
+        profile: _profile(),
+        reports: _Repo(reports),
+        updatedIds: const {'cccccc3'},
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('my-reports-header-badge')), findsOneWidget);
+    expect(find.text('Updated'), findsOneWidget);
   });
 
   testWidgets('pulling down reloads the profile and the list', (tester) async {
@@ -143,7 +186,7 @@ void main() {
       ),
     );
 
-    await tester.fling(find.text('Account'), const Offset(0, 400), 1000);
+    await tester.fling(find.text('ACCOUNT'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(refreshed, 1);
   });

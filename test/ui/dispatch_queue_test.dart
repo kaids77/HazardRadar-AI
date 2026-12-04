@@ -157,7 +157,7 @@ void main() {
 
     await tester.tap(find.text('Start work'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'DPWH Crew 4');
+    await tester.enterText(find.byType(TextField).last, 'DPWH Crew 4');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -175,7 +175,7 @@ void main() {
     expect(find.text('Write a short resolution note.'), findsOneWidget);
     expect(repo.calls, isEmpty);
 
-    await tester.enterText(find.byType(TextField), 'Patched by crew B');
+    await tester.enterText(find.byType(TextField).last, 'Patched by crew B');
     await tester.tap(find.text('Resolve').last);
     await tester.pumpAndSettle();
 
@@ -200,11 +200,39 @@ void main() {
   testWidgets('the risk filter narrows the queue', (tester) async {
     await _pump(tester, [_i('a', 'High'), _i('m', 'Medium')]);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium'));
+    expect(find.byKey(const ValueKey('urgent-queue-reminder')), findsOneWidget);
+    expect(find.text('1 High-risk report is waiting for a crew to start work.'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium (1)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Summary m'), findsOneWidget);
     expect(find.text('Summary a'), findsNothing);
+  });
+
+  testWidgets('status filter chips and search box filter the queue', (tester) async {
+    await _pump(tester, [
+      _i('a1', 'High', status: 'ACTIVE'),
+      _i('p2', 'Medium', status: 'IN_PROGRESS'),
+    ]);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Summary p2'), findsOneWidget);
+    expect(find.text('Summary a1'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'In progress (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Summary a1'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('dispatch-queue-search')), 'HZD-P2');
+    await tester.pumpAndSettle();
+    expect(find.text('Summary p2'), findsOneWidget);
+    expect(find.text('Summary a1'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear queue search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Summary a1'), findsOneWidget);
   });
 
   testWidgets('paginates open tickets 5 per page', (tester) async {
@@ -227,5 +255,72 @@ void main() {
 
     expect(find.text('Verified'), findsOneWidget);
     expect(find.textContaining('+4 votes'), findsOneWidget);
+  });
+
+  testWidgets('DispatchScreen renders notification count pills on Queue, Quarantine, Users, and Analytics sub-tabs',
+      (tester) async {
+    const admin = UserProfile(uid: 'adm', role: 'ADMIN', tier: 5, accountStatus: 'ACTIVE');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: DispatchScreen(
+            profile: admin,
+            dispatch: _Repo([_i('a', 'High')]),
+            queueCount: 5,
+            queueUrgent: true,
+            tabCounts: const {'Quarantine': 2, 'Users': 3, 'Analytics': 1},
+            urgentTabs: const {'Quarantine', 'Analytics'},
+            staffTabs: const [('Quarantine', SizedBox())],
+            adminTabs: const [('Users', SizedBox()), ('Analytics', SizedBox())],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('subtab-badge-Queue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Quarantine')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Users')), findsOneWidget);
+    expect(find.byKey(const ValueKey('subtab-badge-Analytics')), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    // Badges float over the corner of the text rather than scaling labels unevenly inside FittedBox.
+    expect(find.descendant(of: find.byType(TabBar), matching: find.byType(FittedBox)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DispatchScreen sub-tabs keep uniform text without overflow on a narrow 360px phone width',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const admin = UserProfile(uid: 'adm', role: 'ADMIN', tier: 5, accountStatus: 'ACTIVE');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: DispatchScreen(
+            profile: admin,
+            dispatch: _Repo([_i('a', 'High')]),
+            queueCount: 7,
+            queueUrgent: true,
+            tabCounts: const {'Quarantine': 1, 'Users': 1, 'Analytics': 1},
+            urgentTabs: const {'Quarantine', 'Analytics'},
+            staffTabs: const [('Quarantine', SizedBox())],
+            adminTabs: const [('Users', SizedBox()), ('Analytics', SizedBox())],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final label in const ['Queue', 'Quarantine', 'Users', 'Analytics']) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.byKey(ValueKey('subtab-badge-$label')), findsOneWidget);
+    }
   });
 }

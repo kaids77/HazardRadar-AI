@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart' show PolylineLayer;
+import 'package:flutter_map/flutter_map.dart' show CircleLayer, PolylineLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -83,6 +83,15 @@ void main() {
     expect(applyMapFilter(_items, MapFilter.category('Pothole'), '').map((i) => i.id), ['def456', 'ghi789']);
   });
 
+  test('countMapFilters tallies all, high risk, and each category in a single pass', () {
+    final counts = countMapFilters(_items);
+    expect(counts[MapFilter.all.key], 3);
+    expect(counts[MapFilter.highRisk.key], 2);
+    expect(counts['Electrical'], 1);
+    expect(counts['Pothole'], 2);
+    expect(counts['Flooding'], 0);
+  });
+
   test('search matches the HZD reference or the category, ignoring case', () {
     expect(applyMapFilter(_items, MapFilter.all, 'hzd-abc').map((i) => i.id), ['abc123']);
     expect(applyMapFilter(_items, MapFilter.all, 'electr').map((i) => i.id), ['abc123']);
@@ -143,15 +152,49 @@ void main() {
     await tester.tap(find.byTooltip('Dismiss'));
     await tester.pump();
     expect(find.text('New high-risk report'), findsNothing);
+
+    expect(find.byTooltip('Zoom in'), findsNothing);
+    expect(find.byTooltip('Zoom out'), findsNothing);
+    expect(find.byType(CircleLayer), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'pothole');
+    await tester.pump();
+    expect(find.byTooltip('Clear search'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    expect(find.byTooltip('Clear search'), findsNothing);
+    // Flush the 600ms search debounce timer.
+    await tester.pump(const Duration(milliseconds: 650));
+
+    // Repeatedly tapping Recenter on me should never throw a ticker error.
+    await tester.tap(find.byTooltip('Recenter on me'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Recenter on me'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
   });
 }
 
 class _Detour implements DetourService {
   LatLng? to;
+  int calls = 0;
 
   @override
   Future<DetourRoute> route({required LatLng from, required LatLng to, required List<Incident> hazards}) async {
+    calls++;
     this.to = to;
+    if (calls > 1) {
+      return DetourRoute(
+        path: [
+          from,
+          LatLng((from.latitude + to.latitude) / 2, from.longitude + 0.002),
+          to,
+        ],
+        distanceMeters: 950,
+        durationSeconds: 720,
+        clearanceMeters: 180,
+      );
+    }
     return DetourRoute(
       path: [from, to],
       distanceMeters: 800,
@@ -199,9 +242,71 @@ void detourTests() {
     expect(lines.map((l) => l.color), [routeSafeColor, routeRiskyColor.withValues(alpha: 0.6)]);
     expect(find.text('Suggested safe route'), findsOneWidget);
     expect(find.text('Passes a hazard'), findsOneWidget);
+    expect(find.byType(CircleLayer), findsNothing);
+    expect(find.byKey(const ValueKey('route-destination')), findsOneWidget);
     await tester.tap(find.text('Clear route'));
     await tester.pump();
     expect(find.textContaining('min walk'), findsNothing);
+    expect(find.byKey(const ValueKey('route-destination')), findsNothing);
+  });
+
+  testWidgets('Active route stays untouched when safe, and suggests a detour when a hazard blocks it',
+      (tester) async {
+    final repo = _Stream();
+    final detour = _Detour();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: MapScreen(
+            incidents: repo,
+            location: _Location(),
+            profile: const UserProfile(uid: 'u', role: 'CITIZEN', tier: 2, accountStatus: 'ACTIVE'),
+            votes: _Votes(),
+            detour: detour,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Safe walking route'));
+    await tester.pump();
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(detour.calls, 1);
+
+    // Far hazard (~5 km away) -> route is safe, so no reroute is requested.
+    repo.controller.add(const [
+      Incident(
+        id: 'far-1',
+        category: 'Electrical',
+        riskLevel: 'High',
+        aiSummary: 'far',
+        latitude: 10.3700,
+        longitude: 123.9800,
+        netVotes: 0,
+      ),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(detour.calls, 1);
+    expect(find.text('Switch route'), findsNothing);
+
+    // New High hazard directly at the start of the active route -> suggests a safer detour.
+    repo.controller.add([_i('on-route', 'Electrical', 'High')]);
+    await tester.pump();
+    await tester.pump();
+    expect(detour.calls, 2);
+    expect(find.textContaining('Hazard on your route'), findsOneWidget);
+    expect(find.text('Switch route'), findsOneWidget);
+
+    await tester.tap(find.text('Switch route'));
+    await tester.pump();
+    expect(find.textContaining('stays 180 m from High and Medium hazards'), findsOneWidget);
+    expect(find.text('Switch route'), findsNothing);
   });
 }
 

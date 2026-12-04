@@ -8,9 +8,11 @@ import '../../services/my_reports_repository.dart';
 import '../../services/transparency_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
+import '../map/incident_evidence.dart';
 import '../map/risk_style.dart';
 import 'transparency_section.dart';
 
@@ -41,6 +43,8 @@ class MyReportsScreen extends StatefulWidget {
     this.onSignIn,
     this.onPickBadge,
     this.onRefresh,
+    this.onOpenIncident,
+    this.updatedIds = const {},
     this.transparency,
   });
 
@@ -59,6 +63,12 @@ class MyReportsScreen extends StatefulWidget {
   /// Reloads the profile (level, points) on pull-to-refresh.
   final Future<void> Function()? onRefresh;
 
+  /// Opens the incident detail sheet when a history card is tapped.
+  final ValueChanged<Incident>? onOpenIncident;
+
+  /// Report IDs whose status, crew, or note changed since the user last checked My Reports.
+  final Set<String> updatedIds;
+
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
 }
@@ -66,7 +76,11 @@ class MyReportsScreen extends StatefulWidget {
 class _MyReportsScreenState extends State<MyReportsScreen> {
   late Stream<List<Incident>> _mine;
   ReportFilter _filter = ReportFilter.all;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
   int _page = 0;
+  Map<String, String>? _seenSignatures;
+  final Set<String> _localUpdatedIds = {};
 
   /// The public transparency log, or null when the build has none.
   Stream<List<TransparencyEntry>>? _log;
@@ -77,6 +91,22 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     super.initState();
     _mine = widget.reports.watchMine(widget.profile.uid);
     _subscribeLog();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(Incident incident) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return incident.reference.toLowerCase().contains(q) ||
+        incident.category.toLowerCase().contains(q) ||
+        incident.riskLevel.toLowerCase().contains(q) ||
+        incident.aiSummary.toLowerCase().contains(q) ||
+        (incident.resolutionNote?.toLowerCase().contains(q) ?? false);
   }
 
   void _subscribeLog() {
@@ -105,6 +135,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       _mine = widget.reports.watchMine(widget.profile.uid);
       _subscribeLog();
       _page = 0;
+      _seenSignatures = null;
+      _localUpdatedIds.clear();
     }
   }
 
@@ -123,7 +155,25 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       stream: _mine,
       builder: (context, snapshot) {
         final all = snapshot.data ?? const <Incident>[];
-        final shown = all.where(_filter.matches).toList();
+        if (snapshot.hasData) {
+          if (_seenSignatures == null) {
+            _seenSignatures = TabBadgeTracker.snapshotReportSignatures(all);
+          } else {
+            for (final inc in all) {
+              final prev = _seenSignatures![inc.id];
+              final sig = TabBadgeTracker.reportSignature(inc);
+              if (prev != null && prev != sig) {
+                _localUpdatedIds.add(inc.id);
+              }
+              _seenSignatures!.putIfAbsent(inc.id, () => sig);
+            }
+          }
+        }
+        final updatedIds = {...widget.updatedIds, ..._localUpdatedIds};
+        final shown = [
+          for (final incident in all)
+            if (_filter.matches(incident) && _matchesQuery(incident)) incident,
+        ];
         final page = paginate(shown, page: _page);
         return PullToRefresh(
           onRefresh: _reload,
@@ -143,7 +193,48 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               _BadgePicker(onPick: widget.onPickBadge!),
             ],
             const SizedBox(height: 20),
-            Text('My reports', style: _heading),
+            Row(
+              children: [
+                const Text('My reports', style: _heading),
+                if (updatedIds.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  CountBadge(
+                    key: const ValueKey('my-reports-header-badge'),
+                    count: updatedIds.length,
+                    semanticLabel: '${updatedIds.length} updated reports',
+                  ),
+                ],
+              ],
+            ),
+            if (all.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('my-reports-search'),
+                controller: _searchController,
+                onChanged: (value) => setState(() {
+                  _query = value;
+                  _page = 0;
+                }),
+                decoration: InputDecoration(
+                  hintText: 'Filter by HZD reference, category, or summary',
+                  prefixIcon: Icon(Icons.search, color: context.palette.ink),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear my reports search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _query = '';
+                              _page = 0;
+                            });
+                          },
+                          icon: Icon(Icons.close, color: context.palette.ink, size: 20),
+                        )
+                      : null,
+                  isDense: true,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -172,7 +263,19 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               )
             else ...[
               for (final incident in page.items) ...[
-                _HistoryCard(incident: incident),
+                _HistoryCard(
+                  incident: incident,
+                  isUpdated: updatedIds.contains(incident.id),
+                  onTap: widget.onOpenIncident == null
+                      ? null
+                      : () {
+                          if (_localUpdatedIds.remove(incident.id)) {
+                            _seenSignatures?[incident.id] = TabBadgeTracker.reportSignature(incident);
+                            setState(() {});
+                          }
+                          widget.onOpenIncident!(incident);
+                        },
+                ),
                 const SizedBox(height: 8),
               ],
               PaginationBar(page: page, onPageChanged: (next) => setState(() => _page = next)),
@@ -253,7 +356,12 @@ class _BadgePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Choose your focus badge', style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(child: Text('Choose your focus badge', style: Theme.of(context).textTheme.titleMedium)),
+              const CountBadge(key: ValueKey('focus-badge-reminder'), count: 1, semanticLabel: '1 action required'),
+            ],
+          ),
           const SizedBox(height: 8),
           for (final badge in LevelPolicy.focusBadges)
             Padding(
@@ -374,55 +482,66 @@ class _Stat extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.incident});
+  const _HistoryCard({required this.incident, this.onTap, this.isUpdated = false});
 
   final Incident incident;
+  final VoidCallback? onTap;
+  final bool isUpdated;
 
   @override
   Widget build(BuildContext context) {
     final status = statusStyle(context, incident);
     final statusColor = statusTextColor(context, incident);
     final textTheme = Theme.of(context).textTheme;
-    return Container(
+    final created = incident.createdAt;
+    final body = Container(
       decoration: BoxDecoration(
-        color: context.palette.paper,
+        border: Border(left: BorderSide(color: riskColor(incident.riskLevel), width: 5)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (isUpdated)
+                const FlatBadge.tinted(label: 'Updated', color: AppColors.riskLow),
+              FlatBadge.tinted(label: status.label, color: statusColor),
+              FlatBadge.tinted(
+                label: '${incident.riskLevel} risk',
+                color: riskColor(incident.riskLevel),
+              ),
+              if (incident.isVerified)
+                const FlatBadge.tinted(label: 'Verified', color: AppColors.riskLow),
+              if (!incident.aiProcessed)
+                FlatBadge.tinted(label: 'Pending AI review', color: context.palette.ink),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('${incident.category} · ${incident.reference}', style: textTheme.titleSmall),
+          if (created != null) Text(formatPhilippineTime(created), style: textTheme.bodySmall),
+          Text(incident.aiSummary, style: textTheme.bodyMedium),
+          if (incident.assignedCrew != null && incident.assignedCrew!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Crew: ${incident.assignedCrew}', style: textTheme.bodySmall),
+          ],
+          if (incident.resolutionNote != null) ...[
+            const SizedBox(height: 6),
+            Text('City note: ${incident.resolutionNote}', style: textTheme.bodyMedium),
+          ],
+        ],
+      ),
+    );
+    return Material(
+      color: context.palette.paper,
+      shape: RoundedRectangleBorder(
         borderRadius: AppTheme.radiusMd,
-        border: Border.all(color: context.palette.ink.withValues(alpha: 0.22)),
+        side: BorderSide(color: context.palette.ink.withValues(alpha: 0.22)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: riskColor(incident.riskLevel), width: 5)),
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                FlatBadge.outlined(label: status.label, color: statusColor),
-                FlatBadge.outlined(
-                  label: '${incident.riskLevel} risk',
-                  color: riskColor(incident.riskLevel),
-                ),
-                if (incident.isVerified)
-                  const FlatBadge.outlined(label: 'Verified', color: AppColors.riskLow),
-                if (!incident.aiProcessed)
-                  FlatBadge.outlined(label: 'Pending AI review', color: context.palette.ink),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text('${incident.category} · ${incident.reference}', style: textTheme.titleSmall),
-            Text(incident.aiSummary, style: textTheme.bodyMedium),
-            if (incident.resolutionNote != null) ...[
-              const SizedBox(height: 6),
-              Text('City note: ${incident.resolutionNote}', style: textTheme.bodyMedium),
-            ],
-          ],
-        ),
-      ),
+      child: onTap == null ? body : InkWell(onTap: onTap, child: body),
     );
   }
 }

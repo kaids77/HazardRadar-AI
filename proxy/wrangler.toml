@@ -1,0 +1,9 @@
+name = "hazardradar-proxy"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "hazardradarai"
+# Comma-separated browser origins allowed by CORS (localhost/127.0.0.1 are always allowed).
+# Update this if your Cloudflare Pages project uses a different name or a custom domain.
+ALLOWED_ORIGINS = "https://hazardradarai.pages.dev,https://*.hazardradarai.pages.dev"

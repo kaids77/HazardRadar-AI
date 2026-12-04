@@ -5,23 +5,54 @@ import '../../theme/app_theme.dart';
 import 'map_filter.dart';
 
 /// Rounded search field: filters pins by HZD reference or category, on the device.
-class MapSearchField extends StatelessWidget {
+class MapSearchField extends StatefulWidget {
   const MapSearchField({super.key, required this.onChanged});
 
   final ValueChanged<String> onChanged;
 
   @override
+  State<MapSearchField> createState() => _MapSearchFieldState();
+}
+
+class _MapSearchFieldState extends State<MapSearchField> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _controller.clear();
+    widget.onChanged('');
+    setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final hasText = _controller.text.isNotEmpty;
     return Material(
       color: context.palette.paper,
       borderRadius: AppTheme.radiusMd,
       clipBehavior: Clip.antiAlias,
       child: TextField(
-        onChanged: onChanged,
+        controller: _controller,
+        onChanged: (value) {
+          setState(() {});
+          widget.onChanged(value);
+        },
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
           hintText: 'Search: high risk, pothole, HZD id',
           prefixIcon: Icon(Icons.search, color: context.palette.ink),
+          suffixIcon: hasText
+              ? IconButton(
+                  tooltip: 'Clear search',
+                  onPressed: _clear,
+                  icon: Icon(Icons.close, color: context.palette.ink, size: 20),
+                )
+              : null,
           isDense: true,
           border: OutlineInputBorder(
             borderRadius: AppTheme.radiusMd,
@@ -51,6 +82,7 @@ class MapFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final counts = countMapFilters(incidents);
     return SizedBox(
       height: 40,
       child: ListView(
@@ -60,7 +92,7 @@ class MapFilterChips extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
-                label: Text('${chip.label} ${incidents.where(chip.matches).length}'),
+                label: Text('${chip.label} ${counts[chip.key] ?? 0}'),
                 selected: chip == selected,
                 onSelected: (_) => onSelected(chip),
               ),
@@ -123,27 +155,51 @@ class MapLegend extends StatelessWidget {
 
 /// A rounded map action button, sage with an ink icon and subtle border.
 class MapSquareButton extends StatelessWidget {
-  const MapSquareButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
+  const MapSquareButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.active = false,
+    this.loading = false,
+  });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool active;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final bg = active ? palette.ink : palette.sage;
+    final fg = active ? palette.paper : palette.ink;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: context.palette.sage,
+        color: bg,
         shape: RoundedRectangleBorder(
           borderRadius: AppTheme.radiusMd,
-          side: BorderSide(color: context.palette.ink.withValues(alpha: 0.3), width: 1.2),
+          side: BorderSide(color: palette.ink.withValues(alpha: active ? 0.9 : 0.3), width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onPressed,
+          onTap: loading ? null : onPressed,
           borderRadius: AppTheme.radiusMd,
-          child: SizedBox(width: 48, height: 48, child: Icon(icon, color: context.palette.ink)),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: loading
+                ? Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: fg),
+                    ),
+                  )
+                : Icon(icon, color: fg),
+          ),
         ),
       ),
     );
@@ -184,6 +240,7 @@ class NewHighRiskBanner extends StatelessWidget {
     required this.incident,
     required this.onOpen,
     required this.onDismiss,
+    this.onDetour,
     this.title = 'New high-risk report',
     this.detail,
     this.dismissTooltip = 'Dismiss',
@@ -192,6 +249,7 @@ class NewHighRiskBanner extends StatelessWidget {
   final Incident incident;
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
+  final VoidCallback? onDetour;
   final String title;
 
   /// Defaults to "category · reference. Tap to open."
@@ -224,6 +282,19 @@ class NewHighRiskBanner extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onDetour != null)
+                TextButton(
+                  onPressed: onDetour,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.onError,
+                    backgroundColor: AppColors.onError.withValues(alpha: 0.12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusSm),
+                  ),
+                  child: const Text('Safe route'),
+                ),
               IconButton(
                 tooltip: dismissTooltip,
                 onPressed: onDismiss,

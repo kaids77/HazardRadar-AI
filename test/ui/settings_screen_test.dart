@@ -40,41 +40,95 @@ void main() {
 
     final changes = <bool>[];
     await _pump(tester, onCreditName: changes.add);
+    await tester.scrollUntilVisible(find.text('Show my name on my resolved reports'), 200);
     expect(find.text('Show my name on my resolved reports'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile).first).value, isFalse);
+    final tile = tester.widget<SwitchListTile>(
+      find.ancestor(
+        of: find.text('Show my name on my resolved reports'),
+        matching: find.byType(SwitchListTile),
+      ),
+    );
+    expect(tile.value, isFalse);
     await tester.tap(find.text('Show my name on my resolved reports'));
     await tester.pumpAndSettle();
     expect(changes, [true]);
   });
-  testWidgets('every section shows: account, appearance, data, and staff', (tester) async {
+
+  testWidgets('every section shows: account, general, privacy, about, and staff', (tester) async {
     await _pump(tester);
     expect(tester.takeException(), isNull);
+    expect(find.text('ACCOUNT'), findsOneWidget);
     expect(find.text('ACTIVE'), findsOneWidget);
+    expect(find.text('Daily report limit'), findsOneWidget);
+    expect(find.textContaining('0 of 10 filed today · 10 remaining'), findsOneWidget);
     expect(find.text('Edit name'), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
-    expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Light'), findsOneWidget);
-    expect(find.text('Dark'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Staff section'), 200);
+    expect(find.text('GENERAL'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.byIcon(Icons.contrast), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
     expect(find.text('Data saver'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('PRIVACY'), 200);
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Terms of Service'), findsOneWidget);
+    expect(find.text('Community Guidelines'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('ABOUT'), 200);
+    expect(find.text('Feedback'), findsOneWidget);
+    expect(find.text('About Us'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Staff section'), 200);
+    expect(find.text('STAFF'), findsOneWidget);
   });
 
-  testWidgets('picking Dark saves dark mode', (tester) async {
+  testWidgets('toggling the Theme switch saves dark and light mode', (tester) async {
     final settings = await _pump(tester);
-    await tester.tap(find.text('Dark'));
+    expect(settings.themeMode, ThemeMode.light);
+    expect(find.text('Light mode'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-theme-toggle')));
     await tester.pumpAndSettle();
     expect(settings.themeMode, ThemeMode.dark);
+    expect(find.text('Dark mode'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-theme-toggle')));
+    await tester.pumpAndSettle();
+    expect(settings.themeMode, ThemeMode.light);
+  });
+
+  testWidgets('privacy, terms, and about rows open their detail sheets', (tester) async {
+    await _pump(tester);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Terms of Service'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terms of Service'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Community safety tool'), findsOneWidget);
+    Navigator.of(tester.element(find.textContaining('Community safety tool'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('About Us'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About Us'));
+    await tester.pumpAndSettle();
+    expect(find.text('HazardRadar AI'), findsOneWidget);
+    expect(find.textContaining('OpenStreetMap contributors'), findsOneWidget);
   });
 
   testWidgets('button labels are drawn in a visible color in light and dark mode', (tester) async {
     for (final (theme, expected) in [(AppTheme.light(), AppColors.ink), (AppTheme.dark(), AppColors.cream)]) {
       await _pump(tester, theme: theme);
-      for (final label in ['Edit name', 'Change photo', 'Level details', 'Light']) {
+      for (final label in ['Edit name', 'Change photo', 'Level details', 'Theme']) {
         final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
         final color = paragraph.text.style?.color;
         expect(color, isNotNull, reason: label);
         expect(color!.a, greaterThan(0.9), reason: '$label alpha');
-        if (label != 'Light') expect(color, expected, reason: label);
+        expect(color, expected, reason: label);
       }
     }
   });
@@ -82,6 +136,26 @@ void main() {
   testWidgets('the dark theme builds the same screen without errors', (tester) async {
     await _pump(tester, theme: AppTheme.dark());
     expect(tester.takeException(), isNull);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('GENERAL'), findsOneWidget);
+  });
+
+  testWidgets('shows account reminder badge when a signed-in user is warned or has no display name', (tester) async {
+    const unnamedWarned = UserProfile(uid: 'u', role: 'CITIZEN', tier: 2, accountStatus: 'WARNED');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SettingsScreen(
+            profile: unnamedWarned,
+            settings: AppSettings(MemorySettingsStore()),
+            hasAccount: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings-account-badge')), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
   });
 }

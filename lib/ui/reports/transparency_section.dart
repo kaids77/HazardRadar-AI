@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/transparency_entry.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/status_style.dart';
 import '../map/incident_evidence.dart';
@@ -43,7 +44,29 @@ class TransparencySection extends StatefulWidget {
 
 class _TransparencySectionState extends State<TransparencySection> {
   TransparencyFilter _filter = TransparencyFilter.all;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
   int _page = 0;
+  Set<String>? _seenKeys;
+  final Set<String> _newKeys = {};
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(TransparencyEntry entry) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return entry.reference.toLowerCase().contains(q) ||
+        entry.category.toLowerCase().contains(q) ||
+        entry.riskLevel.toLowerCase().contains(q) ||
+        entry.crew.toLowerCase().contains(q) ||
+        entry.resolutionNote.toLowerCase().contains(q) ||
+        (entry.reporterName?.toLowerCase().contains(q) ?? false) ||
+        (entry.reasonLabel?.toLowerCase().contains(q) ?? false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +79,33 @@ class _TransparencySectionState extends State<TransparencySection> {
         Text(
           'Reports the city resolved and reports moderators took off the map, for everyone to see.',
           style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('transparency-search'),
+          controller: _searchController,
+          onChanged: (value) => setState(() {
+            _query = value;
+            _page = 0;
+          }),
+          decoration: InputDecoration(
+            hintText: 'Search transparency log: HZD id, crew, category',
+            prefixIcon: Icon(Icons.search, color: context.palette.ink),
+            suffixIcon: _query.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear transparency search',
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _query = '';
+                        _page = 0;
+                      });
+                    },
+                    icon: Icon(Icons.close, color: context.palette.ink, size: 20),
+                  )
+                : null,
+            isDense: true,
+          ),
         ),
         const SizedBox(height: 8),
         FutureBuilder<({int resolved, int quarantined})>(
@@ -95,7 +145,21 @@ class _TransparencySectionState extends State<TransparencySection> {
             if (!snapshot.hasData) {
               return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
             }
-            final shown = snapshot.data!.where(_filter.matches).toList();
+            final allEntries = snapshot.data!;
+            if (_seenKeys == null) {
+              _seenKeys = {for (final e in allEntries) TabBadgeTracker.transparencyKey(e)};
+            } else {
+              for (final e in allEntries) {
+                final key = TabBadgeTracker.transparencyKey(e);
+                if (!_seenKeys!.contains(key)) {
+                  _newKeys.add(key);
+                }
+              }
+            }
+            final shown = [
+              for (final entry in allEntries)
+                if (_filter.matches(entry) && _matchesQuery(entry)) entry,
+            ];
             if (shown.isEmpty) {
               return Text(
                 switch (_filter) {
@@ -110,7 +174,29 @@ class _TransparencySectionState extends State<TransparencySection> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final entry in page.items) ...[_EntryCard(entry: entry), const SizedBox(height: 8)],
+                if (_newKeys.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      CountBadge(
+                        key: const ValueKey('transparency-new-badge'),
+                        count: _newKeys.length,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_newKeys.length} new transparency ${_newKeys.length == 1 ? 'update' : 'updates'}',
+                        style: textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final entry in page.items) ...[
+                  _EntryCard(
+                    entry: entry,
+                    isNew: _newKeys.contains(TabBadgeTracker.transparencyKey(entry)),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 PaginationBar(page: page, onPageChanged: (next) => setState(() => _page = next)),
               ],
             );
@@ -122,9 +208,10 @@ class _TransparencySectionState extends State<TransparencySection> {
 }
 
 class _EntryCard extends StatelessWidget {
-  const _EntryCard({required this.entry});
+  const _EntryCard({required this.entry, this.isNew = false});
 
   final TransparencyEntry entry;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +239,10 @@ class _EntryCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                FlatBadge.outlined(label: entry.kindLabel, color: kindColor),
-                FlatBadge.outlined(
+                if (isNew)
+                  const FlatBadge.tinted(label: 'New', color: AppColors.riskLow),
+                FlatBadge.tinted(label: entry.kindLabel, color: kindColor),
+                FlatBadge.tinted(
                   label: '${entry.riskLevel} risk',
                   color: riskColor(entry.riskLevel),
                 ),

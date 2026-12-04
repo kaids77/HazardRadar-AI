@@ -48,10 +48,12 @@ class AppSettings extends ChangeNotifier {
 
   static const String dataSaverKey = 'dataSaver';
   static const String themeModeKey = 'themeMode';
+  static const String legalAcceptedKey = 'legalAcceptedUids';
 
   final SettingsStore _store;
   bool _dataSaver = false;
   ThemeMode _themeMode = ThemeMode.light;
+  Set<String> _legalAcceptedUids = {};
 
   /// When on, report photos load only after a tap, to save mobile data.
   bool get dataSaver => _dataSaver;
@@ -59,11 +61,28 @@ class AppSettings extends ChangeNotifier {
   /// Light (the default) or dark. The app does not follow the phone's setting.
   ThemeMode get themeMode => _themeMode;
 
+  /// True when the signed-in account [uid] has accepted the Privacy Policy,
+  /// Terms of Use, and Community Guidelines on this device.
+  bool hasAcceptedLegal(String uid) => _legalAcceptedUids.contains(uid);
+
   Future<void> load() async {
     _dataSaver = await _store.readBool(dataSaverKey) ?? false;
     final mode = await _store.readString(themeModeKey);
     _themeMode = mode == ThemeMode.dark.name ? ThemeMode.dark : ThemeMode.light;
+    final rawLegal = await _store.readString(legalAcceptedKey) ?? '';
+    _legalAcceptedUids = {
+      for (final part in rawLegal.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    };
     notifyListeners();
+  }
+
+  Future<void> acceptLegal(String uid) async {
+    final clean = uid.trim();
+    if (clean.isEmpty || _legalAcceptedUids.contains(clean)) return;
+    _legalAcceptedUids = {..._legalAcceptedUids, clean};
+    notifyListeners();
+    await _store.writeString(legalAcceptedKey, _legalAcceptedUids.join(','));
   }
 
   Future<void> setDataSaver(bool value) async {

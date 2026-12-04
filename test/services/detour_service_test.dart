@@ -103,6 +103,184 @@ void main() {
     await chat.send('Safest way to the market?', incidents: const [], around: _from);
     expect(chat.messages.last.actions, contains(const PlanDetour()));
   });
+
+  test('clearanceFrom and isBlockedBy flag only nearby active High/Medium hazards', () {
+    const route = DetourRoute(
+      path: [LatLng(10.3236, 123.9322), LatLng(10.3300, 123.9322)],
+      distanceMeters: 710,
+      durationSeconds: 540,
+    );
+
+    // No hazards -> safe.
+    expect(route.clearanceFrom(const []), isNull);
+    expect(route.isBlockedBy(const []), isFalse);
+
+    // Far High hazard (~300 m east) -> safe, no reroute needed.
+    const farHazard = Incident(
+      id: 'far',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9350,
+      netVotes: 0,
+    );
+    expect(route.clearanceFrom([farHazard]), greaterThan(200));
+    expect(route.isBlockedBy([farHazard]), isFalse);
+
+    // Low-risk, resolved, or quarantined hazard right on path -> ignored.
+    const lowOnPath = Incident(
+      id: 'low',
+      category: 'Pothole',
+      riskLevel: 'Low',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: 0,
+    );
+    const resolvedOnPath = Incident(
+      id: 'res',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: 0,
+      status: Incident.statusResolved,
+    );
+    const quarantinedOnPath = Incident(
+      id: 'quar',
+      category: 'Electrical',
+      riskLevel: 'High',
+      aiSummary: 's',
+      latitude: 10.3268,
+      longitude: 123.9322,
+      netVotes: -3,
+      visibility: Incident.visibilityQuarantined,
+    );
+    expect(route.isBlockedBy([lowOnPath, resolvedOnPath, quarantinedOnPath]), isFalse);
+
+    // Active High hazard directly on the segment -> blocked (< 30 m).
+    expect(route.clearanceFrom([_h('hit', 'High')]), lessThan(1));
+    expect(route.isBlockedBy([_h('hit', 'High')]), isTrue);
+  });
+
+  test('OsrmDetourService keeps direct route when clear and detours only when blocked', () async {
+    var requests = 0;
+    final clearClient = MockClient((request) async {
+      requests++;
+      return http.Response(
+        jsonEncode({
+          'code': 'Ok',
+          'routes': [
+            {
+              'distance': 710.0,
+              'duration': 540.0,
+              'geometry': {
+                'type': 'LineString',
+                'coordinates': [
+                  [_from.longitude, _from.latitude],
+                  [_to.longitude, _to.latitude],
+                ],
+              },
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final clearService = OsrmDetourService(client: clearClient, baseUrls: const ['https://example.test']);
+    final clearRoute = await clearService.route(from: _from, to: _to, hazards: const []);
+    expect(requests, 1);
+    expect(clearRoute.direct, isNull);
+    expect(clearRoute.isSafe, isTrue);
+
+    // Now block the direct path with a High hazard; waypoint query returns a safer detour.
+    var blockedRequests = 0;
+    final detourClient = MockClient((request) async {
+      blockedRequests++;
+      final isVia = request.url.path.split(';').length > 2;
+      final coords = isVia
+          ? [
+              [_from.longitude, _from.latitude],
+              [_from.longitude + 0.002, 10.3268],
+              [_to.longitude, _to.latitude],
+            ]
+          : [
+              [_from.longitude, _from.latitude],
+              [_to.longitude, _to.latitude],
+            ];
+      return http.Response(
+        jsonEncode({
+          'code': 'Ok',
+          'routes': [
+            {
+              'distance': isVia ? 920.0 : 710.0,
+              'duration': isVia ? 690.0 : 540.0,
+              'geometry': {'type': 'LineString', 'coordinates': coords},
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final detourService = OsrmDetourService(client: detourClient, baseUrls: const ['https://example.test']);
+    final detoured = await detourService.route(from: _from, to: _to, hazards: [_h('hit', 'High')]);
+    expect(blockedRequests, greaterThan(1));
+    expect(detoured.isSafe, isTrue);
+    expect(detoured.riskyDirect, isNotNull);
+  });
+
+  test('FallbackDetourService falls back to OSRM when proxy is unreachable', () async {
+    final brokenProxy = _service((_) async => http.Response('{}', 502));
+    final fallbackClient = MockClient((_) async => http.Response(
+          jsonEncode({
+            'code': 'Ok',
+            'routes': [
+              {
+                'distance': 710.0,
+                'duration': 540.0,
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    [_from.longitude, _from.latitude],
+                    [_to.longitude, _to.latitude],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        ));
+    final service = FallbackDetourService(
+      primary: brokenProxy,
+      fallback: OsrmDetourService(client: fallbackClient, baseUrls: const ['https://example.test']),
+    );
+
+    final route = await service.route(from: _from, to: _to, hazards: const []);
+    expect(route.distanceMeters, 710);
+    expect(route.isSafe, isTrue);
+  });
+
+  test('ProxyClient refreshes ID token once and retries after a 401 response', () async {
+    var attempts = 0;
+    final client = ProxyClient(
+      baseUrl: Uri.parse('http://127.0.0.1:3000/'),
+      idToken: () async => 'stale-token',
+      refreshIdToken: () async => 'fresh-token',
+      client: MockClient((request) async {
+        attempts++;
+        if (request.headers['authorization'] == 'Bearer stale-token') {
+          return http.Response('{"error":"unauthorized"}', 401);
+        }
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+
+    final result = await client.postJson('detour', const {});
+    expect(attempts, 2);
+    expect(result, {'ok': true});
+  });
 }
 
 class _Echo implements ChatService {

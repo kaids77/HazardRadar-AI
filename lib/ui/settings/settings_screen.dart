@@ -4,13 +4,17 @@ import 'package:flutter/material.dart';
 
 import '../../models/user_profile.dart';
 import '../../services/app_settings.dart';
+import '../../services/report_limit_policy.dart';
 import '../../theme/app_theme.dart';
+import '../common/notification_badge.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
 import '../common/user_avatar.dart';
 import '../map/incident_evidence.dart';
+import 'settings_info_sheets.dart';
 
-/// The Settings tab: account (name, photo, level), appearance, data, and staff.
+/// The Settings tab: grouped cards for account, general preferences, privacy & terms,
+/// about, and optional staff tools.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -60,121 +64,277 @@ class SettingsScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final palette = context.palette;
     final shownName = name ?? profile.tierTitle;
+    final reminderCount = TabBadgeTracker.settingsReminderCount(profile, hasAccount: hasAccount);
     final outline = OutlinedButton.styleFrom(
       foregroundColor: palette.ink,
-      side: BorderSide(color: palette.ink.withValues(alpha: 0.45), width: 1.2),
+      side: BorderSide(color: palette.ink.withValues(alpha: 0.35), width: 1.1),
       shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
     );
+
     return ListenableBuilder(
       listenable: settings,
-      builder: (context, _) => PullToRefresh(
-        onRefresh: onRefresh ?? () async {},
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text('Account', style: _heading),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                UserAvatar(name: hasAccount ? shownName : null, photo: photo, size: 64),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(shownName, style: textTheme.titleLarge, maxLines: 1, softWrap: false),
-                      ),
-                      Text('${profile.tierTitle} · Level ${profile.tier}', style: textTheme.bodySmall),
-                      const SizedBox(height: 6),
-                      _AccountStatusBadge(profile: profile),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (onEditName != null)
-                  OutlinedButton(onPressed: onEditName, style: outline, child: const Text('Edit name')),
-                if (onChangePhoto != null)
-                  OutlinedButton(onPressed: onChangePhoto, style: outline, child: const Text('Change photo')),
-                if (onAccount != null)
-                  hasAccount
-                      ? TextButton(
-                          onPressed: onAccount,
-                          style: TextButton.styleFrom(
-                            shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+      builder: (context, _) {
+        final isDark = settings.themeMode == ThemeMode.dark;
+        return PullToRefresh(
+          onRefresh: onRefresh ?? () async {},
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            children: [
+              _SettingsCard(
+                title: 'ACCOUNT',
+                trailingHeader: reminderCount > 0
+                    ? CountBadge(
+                        key: const ValueKey('settings-account-badge'),
+                        count: reminderCount,
+                        urgent: profile.accountStatus != UserProfile.accountActive,
+                        semanticLabel: '$reminderCount account reminders',
+                      )
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        UserAvatar(name: hasAccount ? shownName : null, photo: photo, size: 60),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(shownName, style: textTheme.titleLarge, maxLines: 1, softWrap: false),
+                              ),
+                              Text('${profile.tierTitle} · Level ${profile.tier}', style: textTheme.bodySmall),
+                              const SizedBox(height: 6),
+                              _AccountStatusBadge(profile: profile),
+                            ],
                           ),
-                          child: const Text('Level details'),
-                        )
-                      : ElevatedButton(
-                          onPressed: onAccount,
-                          style: ElevatedButton.styleFrom(
-                            shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
-                          ),
-                          child: const Text('Sign in with Google'),
                         ),
-              ],
-            ),
-            if (onCreditName != null)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Show my name on my resolved reports'),
-                subtitle: Text(
-                  'Your name appears in Report transparency only on reports the city resolved. '
-                  'Turning it off hides your name.',
-                  style: textTheme.bodySmall,
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _DailyReportAllowanceCard(profile: profile),
+                    if (onEditName != null || onChangePhoto != null || onAccount != null) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (onEditName != null)
+                            OutlinedButton(onPressed: onEditName, style: outline, child: const Text('Edit name')),
+                          if (onChangePhoto != null)
+                            OutlinedButton(onPressed: onChangePhoto, style: outline, child: const Text('Change photo')),
+                          if (onAccount != null)
+                            hasAccount
+                                ? TextButton(
+                                    onPressed: onAccount,
+                                    style: TextButton.styleFrom(
+                                      shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+                                    ),
+                                    child: const Text('Level details'),
+                                  )
+                                : ElevatedButton(
+                                    onPressed: onAccount,
+                                    style: ElevatedButton.styleFrom(
+                                      shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+                                    ),
+                                    child: const Text('Sign in with Google'),
+                                  ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
-                value: profile.creditName,
-                onChanged: onCreditName,
               ),
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 16),
-            const Text('Appearance', style: _heading),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (mode, label) in const [(ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark')])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: settings.themeMode == mode,
-                    onSelected: (_) => settings.setThemeMode(mode),
-                  ),
+              const SizedBox(height: 14),
+              _SettingsCard(
+                title: 'GENERAL',
+                child: Column(
+                  children: [
+                    _SettingsToggleRow(
+                      key: const ValueKey('settings-theme-toggle'),
+                      icon: Icons.contrast,
+                      title: 'Theme',
+                      subtitle: isDark ? 'Dark mode' : 'Light mode',
+                      value: isDark,
+                      onChanged: (dark) => settings.setThemeMode(dark ? ThemeMode.dark : ThemeMode.light),
+                    ),
+                    _SettingsToggleRow(
+                      icon: Icons.data_saver_on_outlined,
+                      title: 'Data saver',
+                      subtitle: 'Report photos load only when you tap them.',
+                      value: settings.dataSaver,
+                      onChanged: settings.setDataSaver,
+                    ),
+                    if (onCreditName != null)
+                      _SettingsToggleRow(
+                        icon: Icons.badge_outlined,
+                        title: 'Show my name on my resolved reports',
+                        subtitle: 'Your name appears in Report transparency only on resolved reports.',
+                        value: profile.creditName,
+                        onChanged: onCreditName!,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _SettingsCard(
+                title: 'PRIVACY',
+                child: Column(
+                  children: [
+                    _SettingsNavRow(
+                      icon: Icons.shield_outlined,
+                      title: 'Privacy Policy',
+                      onTap: () => showPrivacyPolicySheet(context),
+                    ),
+                    _SettingsNavRow(
+                      icon: Icons.description_outlined,
+                      title: 'Terms of Service',
+                      onTap: () => showTermsOfServiceSheet(context),
+                    ),
+                    _SettingsNavRow(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Community Guidelines',
+                      onTap: () => showCommunityGuidelinesSheet(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _SettingsCard(
+                title: 'ABOUT',
+                child: Column(
+                  children: [
+                    _SettingsNavRow(
+                      icon: Icons.chat_bubble_outline,
+                      title: 'Feedback',
+                      onTap: () => showFeedbackSheet(context),
+                    ),
+                    _SettingsNavRow(
+                      icon: Icons.info_outline,
+                      title: 'About Us',
+                      onTap: () => showAboutUsSheet(context),
+                    ),
+                  ],
+                ),
+              ),
+              if (staffSection != null) ...[
+                const SizedBox(height: 14),
+                _SettingsCard(
+                  title: 'STAFF',
+                  child: staffSection!,
+                ),
               ],
-            ),
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 16),
-            const Text('Data', style: _heading),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Data saver'),
-              subtitle: Text('Report photos load only when you tap them.', style: textTheme.bodySmall),
-              value: settings.dataSaver,
-              onChanged: settings.setDataSaver,
-            ),
-            if (staffSection != null) ...[
-              const Divider(),
-              const SizedBox(height: 16),
-              staffSection!,
             ],
-          ],
-        ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.title, required this.child, this.trailingHeader});
+
+  final String title;
+  final Widget child;
+  final Widget? trailingHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? palette.sage : Colors.white;
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.ink.withValues(alpha: isDark ? 0.14 : 0.09)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.ink.withValues(alpha: 0.72),
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+              ),
+              if (trailingHeader != null) ...[
+                const SizedBox(width: 8),
+                trailingHeader!,
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
       ),
     );
   }
+}
 
-  static const _heading = TextStyle(fontFamily: 'DMSerifDisplay', fontSize: 22);
+class _SettingsToggleRow extends StatelessWidget {
+  const _SettingsToggleRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return SwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      secondary: Icon(icon, color: palette.ink, size: 22),
+      title: Text(title, style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle!, style: textTheme.bodySmall?.copyWith(color: palette.ink.withValues(alpha: 0.7))),
+      value: value,
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _SettingsNavRow extends StatelessWidget {
+  const _SettingsNavRow({required this.icon, required this.title, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+      shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusSm),
+      leading: Icon(icon, color: palette.ink, size: 22),
+      title: Text(title, style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+      trailing: Icon(Icons.chevron_right, color: palette.ink.withValues(alpha: 0.55), size: 20),
+      onTap: onTap,
+    );
+  }
 }
 
 class _AccountStatusBadge extends StatelessWidget {
@@ -204,12 +364,52 @@ class _AccountStatusBadge extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        FlatBadge.outlined(label: status, color: color),
+        FlatBadge.tinted(label: status, color: color),
         if (detail != null) ...[
           const SizedBox(height: 4),
           Text(detail, style: textTheme.bodySmall),
         ],
       ],
+    );
+  }
+}
+
+class _DailyReportAllowanceCard extends StatelessWidget {
+  const _DailyReportAllowanceCard({required this.profile});
+
+  final UserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final palette = context.palette;
+    final allowance = ReportLimitPolicy.check(profile, DateTime.now());
+    final limit = allowance.limit;
+    final used = allowance.usedToday;
+    final remaining = allowance.remaining;
+    final String summary;
+    if (!allowance.allowed && (allowance.block == ReportBlock.banned || allowance.block == ReportBlock.suspended)) {
+      summary = 'Reporting paused while account is ${profile.accountStatus.toLowerCase()}';
+    } else if (limit == null) {
+      summary = 'Unlimited daily reports · $used filed today';
+    } else {
+      summary = '$used of $limit filed today · $remaining remaining (resets at midnight PHT)';
+    }
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.ink.withValues(alpha: 0.06),
+        borderRadius: AppTheme.radiusMd,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Daily report limit', style: textTheme.labelLarge),
+          const SizedBox(height: 2),
+          Text(summary, style: textTheme.bodySmall),
+        ],
+      ),
     );
   }
 }

@@ -148,6 +148,7 @@ void main() {
     expect(find.text('Quarantined now'), findsOneWidget);
     expect(find.text('Removed as spam'), findsOneWidget);
     expect(find.text('Suggested: Suspend for 7 days'), findsOneWidget);
+    expect(find.byKey(const ValueKey('moderation-action-badge')), findsOneWidget);
     expect(find.text('3 reports quarantined or removed after a warning.'), findsOneWidget);
     expect(find.text('A hint only. The app never warns, suspends, or bans anyone by itself.'), findsOneWidget);
   });
@@ -191,6 +192,35 @@ void main() {
     expect(find.text('Page 2 of 2 (6–6 of 6)'), findsOneWidget);
     expect(find.text('User 1'), findsNothing);
     expect(find.text('User 6'), findsOneWidget);
+  });
+
+  testWidgets('filter chips narrow users by staff, warned, and suspended/banned', (tester) async {
+    const warned = UserProfile(uid: 'w1', role: 'CITIZEN', tier: 2, accountStatus: 'WARNED', displayName: 'Warned User');
+    const banned = UserProfile(uid: 'b1', role: 'CITIZEN', tier: 2, accountStatus: 'BANNED', displayName: 'Banned User');
+    await _pump(tester, repository: _Repo(users: const [_admin, _bob, warned, banned]));
+
+    expect(find.text('All (4)'), findsOneWidget);
+    expect(find.text('Staff (1)'), findsOneWidget);
+    expect(find.text('Warned (1)'), findsOneWidget);
+    expect(find.text('Suspended / Banned (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('flagged-users-reminder')), findsOneWidget);
+    expect(find.text('2 accounts have an active warning, suspension, or ban.'), findsOneWidget);
+
+    await tester.tap(find.text('Staff (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ana Admin (you)'), findsOneWidget);
+    expect(find.text('Bob Santos'), findsNothing);
+
+    await tester.tap(find.text('Warned (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Warned User'), findsOneWidget);
+    expect(find.text('WARNED'), findsOneWidget);
+    expect(find.text('Ana Admin (you)'), findsNothing);
+
+    await tester.tap(find.text('Suspended / Banned (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Banned User'), findsOneWidget);
+    expect(find.text('BANNED'), findsOneWidget);
   });
 }
 

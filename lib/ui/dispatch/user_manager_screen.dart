@@ -9,6 +9,7 @@ import '../../services/moderation_policy.dart';
 import '../../services/user_admin_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -19,6 +20,25 @@ String userLabel(UserProfile user) {
   final name = user.displayName?.trim();
   if (name != null && name.isNotEmpty) return name;
   return user.tier == UserProfile.tierCommuterObserver ? 'Guest' : 'Name not set yet';
+}
+
+enum UserFilter { all, staff, warned, blocked }
+
+extension on UserFilter {
+  String get label => switch (this) {
+        UserFilter.all => 'All',
+        UserFilter.staff => 'Staff',
+        UserFilter.warned => 'Warned',
+        UserFilter.blocked => 'Suspended / Banned',
+      };
+
+  bool matches(UserProfile user) => switch (this) {
+        UserFilter.all => true,
+        UserFilter.staff => user.isStaff,
+        UserFilter.warned => user.accountStatus == UserProfile.accountWarned,
+        UserFilter.blocked =>
+          user.accountStatus == UserProfile.accountSuspended || user.accountStatus == UserProfile.accountBanned,
+      };
 }
 
 /// Dispatch tab B (admins): a list of users by name and role. Tapping a user opens
@@ -40,7 +60,15 @@ class UserManagerScreen extends StatefulWidget {
 class _UserManagerScreenState extends State<UserManagerScreen> {
   late Stream<List<UserProfile>> _users = widget.users.watchUsers();
   String _query = '';
+  UserFilter _filter = UserFilter.all;
+  final TextEditingController _searchController = TextEditingController();
   int _page = 0;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _open(UserProfile user) {
     Navigator.of(context).push(
@@ -62,7 +90,9 @@ class _UserManagerScreenState extends State<UserManagerScreen> {
     return StreamBuilder<List<UserProfile>>(
       stream: _users,
       builder: (context, snapshot) {
-        final shown = searchUsers(snapshot.data ?? const [], _query);
+        final all = snapshot.data ?? const <UserProfile>[];
+        final searched = searchUsers(all, _query);
+        final shown = [for (final u in searched) if (_filter.matches(u)) u];
         final page = paginate(shown, page: _page);
         return PullToRefresh(
           onRefresh: () async => setState(() => _users = widget.users.watchUsers()),
@@ -71,6 +101,7 @@ class _UserManagerScreenState extends State<UserManagerScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               TextField(
+                controller: _searchController,
                 onChanged: (value) => setState(() {
                   _query = value;
                   _page = 0;
@@ -78,8 +109,41 @@ class _UserManagerScreenState extends State<UserManagerScreen> {
                 decoration: InputDecoration(
                   hintText: 'Search by name',
                   prefixIcon: Icon(Icons.search, color: palette.ink),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear user search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _query = '';
+                              _page = 0;
+                            });
+                          },
+                          icon: Icon(Icons.close, color: palette.ink, size: 20),
+                        )
+                      : null,
                   border: const OutlineInputBorder(borderRadius: AppTheme.radiusMd),
                 ),
+              ),
+              const SizedBox(height: 10),
+              if (TabBadgeTracker.flaggedUsersCount(all) > 0) ...[
+                _FlaggedUsersReminder(count: TabBadgeTracker.flaggedUsersCount(all)),
+                const SizedBox(height: 10),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final f in UserFilter.values)
+                    ChoiceChip(
+                      label: Text('${f.label} (${all.where(f.matches).length})'),
+                      selected: _filter == f,
+                      onSelected: (_) => setState(() {
+                        _filter = f;
+                        _page = 0;
+                      }),
+                    ),
+                ],
               ),
               const SizedBox(height: 12),
               if (snapshot.hasError)
@@ -114,6 +178,8 @@ class _UserRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final label = userLabel(user);
+    final nonActive = user.accountStatus != UserProfile.accountActive;
+    final statusColor = user.accountStatus == UserProfile.accountWarned ? AppColors.riskMedium : AppColors.riskHigh;
     return Container(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: palette.sage))),
       child: ListTile(
@@ -121,7 +187,25 @@ class _UserRow extends StatelessWidget {
         leading: UserAvatar(name: user.displayName == null ? null : label, size: 40),
         title: Text('$label${isSelf ? ' (you)' : ''}', overflow: TextOverflow.ellipsis),
         subtitle: Text(user.tierTitle),
-        trailing: Icon(Icons.chevron_right, color: palette.ink),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (user.reportsRemoved > 0) ...[
+              CountBadge(
+                key: ValueKey('user-removed-badge-${user.uid}'),
+                count: user.reportsRemoved,
+                urgent: true,
+                semanticLabel: '${user.reportsRemoved} spam reports removed',
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (nonActive) ...[
+              FlatBadge.tinted(label: user.accountStatus, color: statusColor),
+              const SizedBox(width: 6),
+            ],
+            Icon(Icons.chevron_right, color: palette.ink),
+          ],
+        ),
         onTap: onTap,
       ),
     );
@@ -271,7 +355,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                     Text('$label${isSelf ? ' (you)' : ''}', style: textTheme.titleLarge),
                     Text(user.tierTitle, style: textTheme.bodyMedium),
                     const SizedBox(height: 4),
-                    FlatBadge.outlined(
+                    FlatBadge.tinted(
                       label: user.accountStatus,
                       color: blocked
                           ? AppColors.riskHigh
@@ -393,7 +477,18 @@ class _ModerationBlock extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Suggested: ${suggestion.title}', style: textTheme.titleSmall),
+                        Row(
+                          children: [
+                            Expanded(child: Text('Suggested: ${suggestion.title}', style: textTheme.titleSmall)),
+                            if (suggestion.isAction)
+                              CountBadge(
+                                key: const ValueKey('moderation-action-badge'),
+                                count: (snapshot.data ?? 0) + user.reportsRemoved,
+                                urgent: true,
+                                semanticLabel: '${(snapshot.data ?? 0) + user.reportsRemoved} flagged reports',
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 4),
                         Text(suggestion.reason),
                         if (failed) const Text('Could not count quarantined reports. Pull down to try again.'),
@@ -408,6 +503,40 @@ class _ModerationBlock extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _FlaggedUsersReminder extends StatelessWidget {
+  const _FlaggedUsersReminder({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      key: const ValueKey('flagged-users-reminder'),
+      decoration: BoxDecoration(
+        color: context.palette.sage,
+        borderRadius: AppTheme.radiusMd,
+        border: Border.all(color: AppColors.riskMedium, width: 1.5),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          CountBadge(count: count, urgent: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              count == 1
+                  ? '1 account has an active warning, suspension, or ban.'
+                  : '$count accounts have an active warning, suspension, or ban.',
+              style: textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -58,16 +58,16 @@ class TicketCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                FlatBadge.outlined(
+                FlatBadge.tinted(
                   label: '${incident.riskLevel} · ${incident.category}',
                   color: riskColor(incident.riskLevel),
                 ),
-                FlatBadge.outlined(label: status.label, color: statusColor),
-                FlatBadge.outlined(label: incident.reference, color: context.palette.ink),
+                FlatBadge.tinted(label: status.label, color: statusColor),
+                FlatBadge.tinted(label: incident.reference, color: context.palette.ink),
                 if (verified)
-                  const FlatBadge.outlined(label: 'Verified', color: AppColors.riskLow),
+                  const FlatBadge.tinted(label: 'Verified', color: AppColors.riskLow),
                 if (!incident.aiProcessed)
-                  FlatBadge.outlined(label: 'Offline triage', color: context.palette.ink),
+                  FlatBadge.tinted(label: 'Offline triage', color: context.palette.ink),
               ],
             ),
             const SizedBox(height: 8),

@@ -18,6 +18,7 @@ export function createIdTokenVerifier({ projectId, jwks = createRemoteJWKSet(new
       issuer,
       audience: projectId,
       algorithms: ['RS256'],
+      clockTolerance: 30,
     });
     if (typeof payload.sub !== 'string' || payload.sub.length === 0 || payload.sub.length > 128) {
       throw new Error('token has no valid subject');

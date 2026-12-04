@@ -18,6 +18,16 @@ abstract interface class PhotoCapture {
   Future<CompressedPhoto?> takePhoto();
 }
 
+extension PhotoCaptureGallery on PhotoCapture {
+  /// Opens the device gallery/file picker when supported by [CameraPhotoCapture],
+  /// falling back to [takePhoto] for test doubles that only implement [PhotoCapture].
+  Future<CompressedPhoto?> pickFromGallery() {
+    final self = this;
+    if (self is CameraPhotoCapture) return self._capture(ImageSource.gallery);
+    return takePhoto();
+  }
+}
+
 /// Tries each quality in turn and returns the first result within [maxBytes].
 /// Kept separate from the camera and native codec so it can be tested alone.
 Future<Uint8List> compressToLimit(
@@ -40,9 +50,11 @@ class CameraPhotoCapture implements PhotoCapture {
   final ImagePicker _picker;
 
   @override
-  Future<CompressedPhoto?> takePhoto() async {
+  Future<CompressedPhoto?> takePhoto() => _capture(ImageSource.camera);
+
+  Future<CompressedPhoto?> _capture(ImageSource source) async {
     final shot = await _picker.pickImage(
-      source: ImageSource.camera,
+      source: source,
       maxWidth: _maxSide.toDouble(),
       maxHeight: _maxSide.toDouble(),
     );
