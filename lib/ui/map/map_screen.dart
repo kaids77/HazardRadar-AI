@@ -24,6 +24,7 @@ import '../../theme/app_theme.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_sheet.dart';
 import '../common/feedback.dart';
+import '../settings/settings_info_sheets.dart' show showFeedbackSheet;
 import 'incident_sheet.dart';
 import 'map_filter.dart';
 import 'map_overlays.dart';
@@ -676,6 +677,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
     switch (action) {
       case OpenReport():
         widget.onReport?.call();
+      case OpenFeedback():
+        unawaited(showFeedbackSheet(context));
       case PlanDetour():
         _startDetour();
       case ShowOnMap(:final incidentId):

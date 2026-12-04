@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildChatMessages, MAX_HISTORY_TURNS, validateChatRequest } from '../src/chat.js';
+import { buildChatMessages, MAX_HISTORY_TURNS, parseChatResult, validateChatRequest } from '../src/chat.js';
 
 test('accepts up to six history turns and an allowed mode', () => {
   const history = [
@@ -79,4 +79,35 @@ test('report status: bad counts, kinds, and sizes are refused; unknown statuses 
   assert.equal(loose.status.recent[0].crew.length, 200);
   assert.equal(validateChatRequest({ message: 'hi' }).status, null);
   assert.doesNotMatch(buildChatMessages(validateChatRequest({ message: 'hi' }))[1].content, /report_status/);
+});
+
+test('incidents keep a clipped reportedAt and the prompt explains it', () => {
+  const request = validateChatRequest({
+    message: 'What was reported last?',
+    incidents: [
+      { id: 'a', reference: 'HZD-IRYC9T', aiSummary: 'Crater.', reportedAt: '4 Dec 2026 09:30 PHT' },
+      { id: 'b', aiSummary: 'Flood.', reportedAt: 42 },
+    ],
+  });
+  assert.equal(request.incidents[0].reportedAt, '4 Dec 2026 09:30 PHT');
+  assert.equal(request.incidents[0].reference, 'HZD-IRYC9T');
+  assert.equal('reportedAt' in request.incidents[1], false);
+  const system = buildChatMessages(request)[0].content;
+  assert.match(system, /reportedAt/);
+  assert.match(system, /only about resolved or moderated reports/);
+});
+
+test('the prompt covers corrections, small talk, and app feedback', () => {
+  const system = buildChatMessages(validateChatRequest({ message: 'that is wrong' }))[0].content;
+  assert.match(system, /A correction/);
+  assert.match(system, /Thanks, greetings/);
+  assert.match(system, /openFeedback/);
+});
+
+test('openFeedback actions are kept; unknown ones are dropped', () => {
+  const result = parseChatResult(
+    JSON.stringify({ reply: 'Thanks!', actions: [{ type: 'openFeedback' }, { type: 'deleteAll' }] }),
+    [],
+  );
+  assert.deepEqual(result.actions, [{ type: 'openFeedback' }]);
 });

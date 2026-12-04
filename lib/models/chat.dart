@@ -29,6 +29,17 @@ class OpenReport extends ChatAction {
   int get hashCode => 0;
 }
 
+/// Opens Send Feedback, for comments about the app itself.
+class OpenFeedback extends ChatAction {
+  const OpenFeedback();
+
+  @override
+  bool operator ==(Object other) => other is OpenFeedback;
+
+  @override
+  int get hashCode => 2;
+}
+
 /// Added by the app (never by the model) in Safe detour mode: pick a destination on the map.
 class PlanDetour extends ChatAction {
   const PlanDetour();
@@ -64,6 +75,7 @@ class ChatReply {
         if (action is! Map) continue;
         final parsed = switch (action['type']) {
           'openReport' => const OpenReport(),
+          'openFeedback' => const OpenFeedback(),
           'showOnMap' when knownIncidentIds.contains(action['incidentId']) =>
             ShowOnMap(action['incidentId'] as String),
           _ => null,
@@ -156,7 +168,7 @@ class ReportStatusSummary {
               'kind': e.kind,
               'reason': e.reason,
               'crew': e.crew,
-              if (e.at != null) 'at': formatPhilippineTime(e.at!),
+              if (e.at != null) 'at': formatPhilippineTime(e.at!, withYear: true),
             },
         ],
       };
