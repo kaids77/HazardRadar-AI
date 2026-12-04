@@ -75,11 +75,11 @@ Why the Ask Radar AI button can be missing: `main.dart` builds the chat service 
 **Why:** the map calls `_locate()` in `initState`. `GeolocatorLocationService` checks that the phone's location switch is on, then asks for permission if it is `denied`. The follow-up GPS stream (for the nearby alert) starts only after that first lookup finishes, so two permission requests never overlap.
 
 ### 2.4a Agreements box ("Before you continue")
-**What you see:** after Google sign-in (and on any start where this account has not accepted yet on this device), a box titled "Before you continue" with the Privacy Policy, Terms of Use, and Community Guidelines. Each has a **Read** link that opens the full text, and an "I accept the …" checkbox. **Accept & Continue** turns on only when all three are ticked. Tapping outside or pressing Back does nothing.
+**What you see:** after Google sign-in, until this account has accepted once, a box titled "Before you continue" with the Privacy Policy, Terms of Use, and Community Guidelines. Each has a **Read** link that opens the full text, and an "I accept the …" checkbox. **Accept & Continue** turns on only when all three are ticked. Tapping outside or pressing Back does nothing.
 
 **When:** only for accounts (Google or staff email), never for guests. It comes before the "Your name" box.
 
-**Why:** an account links reports and votes to a real person, so the person must agree to the rules first. `HomeScreen._ensureLegalConsent` checks `AppSettings.hasAcceptedLegal(uid)`. Acceptance is stored on the device (`SharedPreferences`, key `legalAcceptedUids`, a list of the accounts that accepted), not in Firestore. That is why a new device or a reinstall asks again, and why two accounts on one phone each accept once.
+**Why:** an account links reports and votes to a real person, so the person must agree to the rules first. `HomeScreen._ensureLegalConsent` checks `users/{uid}.legalAcceptedAt` and, as a backup, `AppSettings.hasAcceptedLegal(uid)` on the device (`SharedPreferences`, key `legalAcceptedUids`). Accepting saves both: the server time in `legalAcceptedAt` (so no device asks again, including web runs on a new localhost port) and the device list (so it works offline). An account that accepted on a device before this was saved online is uploaded quietly at its next start. `firestore.rules` (`isLegalAcceptance`) let a user set only their own `legalAcceptedAt`, only once, and only to the server time.
 
 **If it looks broken:** the box coming back after you accepted on the same device means the app data was cleared.
 
@@ -617,7 +617,7 @@ Computed on the phone from the newest 500 reports: resolution rate, mean time to
 | Display name | 1 to 40 characters, your own profile only | Rules and phone |
 | Profile photo | at most 29 KB JPEG (40,000 Base64 characters); owner writes; owner and staff read | Rules and phone |
 | Safe route clearance | at least 30 m from High and Medium hazards when possible | Proxy (and the phone's direct-router fallback) |
-| Agreements | Privacy Policy, Terms, and Community Guidelines accepted once per account on each device | Phone (saved on the device) |
+| Agreements | Privacy Policy, Terms, and Community Guidelines accepted once per account | Firestore `users/{uid}.legalAcceptedAt`, plus a copy on the device |
 | Staff password | at least 8 characters; needs Email/Password enabled | Firebase Auth and phone |
 | Transparency entry | only with the matching vote, flag, resolve, restore, or purge; copies category and risk; no deletes | Rules |
 | Reporter credit | name only on resolved entries, only with `creditName` on, and equal to the saved name | Rules |
@@ -658,7 +658,7 @@ Why so much is in the rules: the project is on the Firebase Spark plan, which ha
 | Web: Radar AI fails with a CORS error in the browser console (hosted proxy) | Chat fails on the web only | The web app's origin is not in `ALLOWED_ORIGINS`. Add it and redeploy the Worker |
 | Plan a route with the proxy down | A route still appears | `FallbackDetourService` asked the public OSRM router directly |
 | Sign in with Google for the first time | "Before you continue" box, then the "Your name" box | Agreements are required for accounts |
-| Reinstall the app and sign in again | The agreements box shows again | Acceptance is saved on the device |
+| Reinstall the app and sign in again | The agreements box does not show again | Acceptance is saved on the account in Firestore |
 | A new High hazard appears next to your route | "Hazard on your route — safer detour available." | Reroute check runs when hazards change |
 | Type `high risk` in search | Map flies to the High pins | Word-start search on risk, status, category, id, summary |
 | Route where every street passes a hazard | Route still drawn, panel says "Warning: passes within X m..." | No safer route exists within the detour limits |

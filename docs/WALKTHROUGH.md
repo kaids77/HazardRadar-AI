@@ -34,7 +34,7 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
 2. **Spinner:** a dark navy spinner shows for a moment.
    - If you see a red "Could not connect…" block with a Retry button, note the debug line under it.
 3. **Permissions:** allow location when asked.
-3a. **Agreements (Google and staff accounts, once per account on each device):** a "Before you continue" box lists the Privacy Policy, Terms of Use and Community Guidelines, each with a **Read** link and an "I accept the …" checkbox.
+3a. **Agreements (Google and staff accounts, once per account):** a "Before you continue" box lists the Privacy Policy, Terms of Use and Community Guidelines, each with a **Read** link and an "I accept the …" checkbox.
    - **Accept & Continue** stays off until all three are ticked. Tapping outside or Back does nothing.
    - Guests never see it.
 4. **Name box (Google accounts without a saved name):** after the agreements, "Your name" opens with your Google name filled in. It has only **Save**. A green "Name saved." follows.

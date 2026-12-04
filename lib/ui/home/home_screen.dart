@@ -317,7 +317,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchMyReports(profile);
     _watchStaffStreams(profile);
     unawaited(_syncAvatar(profile));
-    if (_needsLegalConsent(profile) || _needsName(profile)) {
+    final legalOnlyLocal = _s.session.hasAccount && profile.legalAcceptedAt == null;
+    if (_needsLegalConsent(profile) || legalOnlyLocal || _needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_runPostSignInGates(profile));
       });
@@ -333,20 +334,38 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Accounts accept the agreements once. The acceptance is saved on the account in
+  /// Firestore (any device) and on this device (works offline and for accounts that
+  /// accepted before it was saved online).
   bool _needsLegalConsent(UserProfile profile) =>
-      _s.session.hasAccount && !_s.settings.hasAcceptedLegal(profile.uid);
+      _s.session.hasAccount && profile.legalAcceptedAt == null && !_s.settings.hasAcceptedLegal(profile.uid);
 
   Future<void> _ensureLegalConsent(UserProfile profile) async {
-    if (_askingLegal || !_needsLegalConsent(profile) || !mounted) return;
+    if (!_s.session.hasAccount || !mounted) return;
+    if (profile.legalAcceptedAt == null && _s.settings.hasAcceptedLegal(profile.uid)) {
+      // Accepted on this device before it was saved online: save it to the account now.
+      unawaited(_saveLegalOnline(profile.uid));
+      return;
+    }
+    if (_askingLegal || !_needsLegalConsent(profile)) return;
     _askingLegal = true;
     try {
       final accepted = await askLegalConsent(context);
       if (accepted && mounted) {
         await _s.settings.acceptLegal(profile.uid);
+        await _saveLegalOnline(profile.uid);
       }
     } finally {
       _askingLegal = false;
     }
+  }
+
+  /// Saves the acceptance on the account. A failure (offline) is retried at the next
+  /// sign-in, because this device still remembers the acceptance.
+  Future<void> _saveLegalOnline(String uid) async {
+    try {
+      await _s.session.profiles.acceptLegal(uid);
+    } catch (_) {}
   }
 
   void _retry() {

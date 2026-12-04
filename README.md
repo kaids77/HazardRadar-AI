@@ -116,7 +116,7 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   Levels unlock higher daily limits, heavier votes, and moderation tools.
 * **Agreements:** after Google sign-in, the app asks you to accept the Privacy Policy, Terms of Use,
   and Community Guidelines before you continue. The dialog cannot be dismissed until all three are
-  ticked. Acceptance is saved on the device for that account.
+  ticked. Acceptance is saved on the account in Firestore, so it is asked only once on any device.
 * **Profiles:** next, the app asks for your name. Your name and a round profile photo (or initials)
   show in the top bar (avatar only) and the account sheet, and you can change both.
 * **Settings:** grouped cards with level details (points, progress, what your level can do), today's
@@ -180,7 +180,7 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   happened, reason, crew, city note, date, and the reporter's name only on resolved entries they opted
   in to). Each entry is written in the same transaction as the vote, flag, resolve, restore, or purge,
   and the rules check that it matches the report.
-* **Tested Rules:** 95 emulator tests check allowed and denied cases for the rules.
+* **Tested Rules:** 100 emulator tests check allowed and denied cases for the rules.
 
 ---
 
@@ -383,9 +383,9 @@ Build a web release with `flutter build web --dart-define-from-file=dart_defines
 | What | Command | Count at `f573d32` |
 |---|---|---|
 | Static analysis | `flutter analyze` | 0 issues |
-| Flutter tests | `flutter test --no-pub` | 236 |
+| Flutter tests | `flutter test --no-pub` | 245 |
 | Proxy tests (Express and Worker) | `cd proxy; npm test` | 54 |
-| Firestore rules tests | `cd rules-test; npm install; npm run emulator:test` | 95 |
+| Firestore rules tests | `cd rules-test; npm install; npm run emulator:test` | 100 |
 
 - The rules tests start a local Firestore emulator on port 8085 (project `demo-hazardradar`) and never
   touch the real database.
@@ -494,7 +494,7 @@ The map tiles keep an off-white tint at 55% color in both modes.
 | Web app: Radar AI or routes fail with a CORS error in the browser console (hosted proxy) | The web app's origin is not in `ALLOWED_ORIGINS` | Add the origin in `wrangler.toml`, then `npx wrangler deploy` |
 | Ask Radar AI button missing | No valid `PROXY_URL` | Fix `dart_defines.json`, then a full restart |
 | Safe route works but ignores some hazards or feels slower | The proxy was unreachable, so the app used the public OSRM router directly | Check the proxy as above; the direct route is a fallback only |
-| The agreements dialog shows again after reinstalling or on a new device | Acceptance is saved on the device, per account | Accept once more; this is expected |
+| The agreements dialog shows again on every sign-in | `firestore.rules` without the `legalAcceptedAt` rule are deployed, so the acceptance is saved only on the device | Deploy the rules: `firebase deploy --only firestore:rules` |
 | Turning the "Show my name" switch fails for already-resolved reports | Rules from 23 Nov (reporter name credit sync) not published | Republish `firestore.rules` |
 | "Could not save the photo" | Rules with `avatars/{uid}` not published | Republish `firestore.rules` |
 | Voting, flagging, resolving, restoring, or purging fails with "Could not…" | Rules with `transparency/{incidentId}` not published (since 21 Nov) | Republish `firestore.rules` |
@@ -522,7 +522,6 @@ More cases, with the reason behind each: [`docs/WALKTHROUGH_WHY.md`](docs/WALKTH
 - **Analytics uses the newest 500 reports.**
 - **Storage:** everything, including photos, shares the free 1 GiB of Firestore storage. The
   Analytics screen shows an estimate.
-- **Agreements are remembered per device.** A user accepts them again on a new device or after reinstalling.
 - **The map stays light in dark mode.** Only the panels around it change.
 - **Users without a saved name** show as "Name not set yet" to admins until they open the app and save one.
 - **Open design questions:**
