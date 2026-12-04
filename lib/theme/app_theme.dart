@@ -10,10 +10,12 @@ abstract final class AppColors {
   static const cream = Color(0xFFF3F7FA);
   static const sage = Color(0xFFD5E1E0);
   static const logoSage = Color(0xFF8AA3A0);
-  static const redOrange = Color(0xFF111925);
+  /// Deep teal fill for buttons, the Report hazard button, selected chips, switches,
+  /// and progress indicators in light mode. Text, icons, and outlines stay [ink].
+  static const redOrange = Color(0xFF024950);
   static const ink = Color(0xFF111925);
 
-  // Crisp off-white text on the dark navy primary color.
+  // Crisp off-white text on the deep teal primary color (about 9.4:1).
   static const onRedOrange = cream;
 
   static const riskLow = Color(0xFF2F7A56);
@@ -87,7 +89,7 @@ abstract final class AppTheme {
   static ThemeData _build(AppPalette p, Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final base = isLight ? const ColorScheme.light() : const ColorScheme.dark();
-    final primaryBg = isLight ? AppColors.ink : AppColors.cream;
+    final primaryBg = isLight ? AppColors.redOrange : AppColors.cream;
     final onPrimaryFg = isLight ? AppColors.cream : AppColors.ink;
     final outlineColor = p.ink.withValues(alpha: isLight ? 0.18 : 0.24);
     final scheme = base.copyWith(
@@ -201,8 +203,8 @@ abstract final class AppTheme {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: p.ink,
-        contentTextStyle: TextStyle(color: p.paper),
+        backgroundColor: primaryBg,
+        contentTextStyle: TextStyle(color: onPrimaryFg),
         elevation: 0,
         shape: const RoundedRectangleBorder(borderRadius: radiusMd),
       ),

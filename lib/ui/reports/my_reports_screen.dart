@@ -8,6 +8,7 @@ import '../../services/my_reports_repository.dart';
 import '../../services/transparency_repository.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/google_logo.dart';
 import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
@@ -321,10 +322,11 @@ class _GuestCard extends StatelessWidget {
           ),
           if (onSignIn != null) ...[
             const SizedBox(height: 12),
-            ElevatedButton(
+            ElevatedButton.icon(
               onPressed: onSignIn,
               style: ElevatedButton.styleFrom(shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd)),
-              child: const Text('Sign in with Google'),
+              icon: const GoogleLogo(size: 20),
+              label: const Text('Sign in with Google'),
             ),
           ],
         ],

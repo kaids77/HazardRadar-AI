@@ -6,6 +6,7 @@ import '../../models/user_profile.dart';
 import '../../services/app_settings.dart';
 import '../../services/report_limit_policy.dart';
 import '../../theme/app_theme.dart';
+import '../common/google_logo.dart';
 import '../common/notification_badge.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -136,12 +137,13 @@ class SettingsScreen extends StatelessWidget {
                                     ),
                                     child: const Text('Level details'),
                                   )
-                                : ElevatedButton(
+                                : ElevatedButton.icon(
                                     onPressed: onAccount,
                                     style: ElevatedButton.styleFrom(
                                       shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
                                     ),
-                                    child: const Text('Sign in with Google'),
+                                    icon: const GoogleLogo(size: 20),
+                                    label: const Text('Sign in with Google'),
                                   ),
                         ],
                       ),

@@ -29,77 +29,57 @@ Color statusTextColor(BuildContext context, Incident incident) {
   };
 }
 
-/// A borderless rounded pill badge with a soft tinted background and matching accent text.
+/// A borderless rounded pill badge with a solid color fill and high-contrast text.
 class FlatBadge extends StatelessWidget {
   const FlatBadge({
     super.key,
     required this.label,
     required this.background,
     required this.foreground,
-  })  : _tinted = false,
-        _accent = foreground;
+  }) : _autoText = false;
 
-  /// Soft, borderless badge tinted from [color] with balanced opacity for light
-  /// and dark themes.
+  /// Badge filled with [color] at full strength (no opacity). The text is off-white or
+  /// black, whichever reads better on that color.
   const FlatBadge.tinted({
     super.key,
     required this.label,
     required Color color,
-  })  : background = Colors.transparent,
+  })  : background = color,
         foreground = color,
-        _tinted = true,
-        _accent = color;
+        _autoText = true;
 
   final String label;
   final Color background;
   final Color foreground;
-  final bool _tinted;
-  final Color _accent;
+  final bool _autoText;
+
+  /// Off-white or black, whichever has the higher contrast on [fill].
+  static Color readableOn(Color fill) {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance(), lb = b.computeLuminance();
+      return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+    }
+
+    return contrast(fill, AppColors.cream) >= contrast(fill, AppColors.onError) ? AppColors.cream : AppColors.onError;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isNeutral = _accent == context.palette.ink;
-
-    final Color fillColor;
-    final Color textColor;
-    if (_tinted) {
-      if (isDark) {
-        final lifted = isNeutral ? _accent : _liftForDark(_accent);
-        fillColor = lifted.withValues(alpha: isNeutral ? 0.13 : 0.18);
-        textColor = lifted;
-      } else {
-        fillColor = _accent.withValues(alpha: isNeutral ? 0.085 : 0.12);
-        textColor = _accent;
-      }
-    } else {
-      fillColor = background;
-      textColor = foreground;
-    }
-
     return Container(
       decoration: BoxDecoration(
-        color: fillColor,
+        color: background,
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: textColor,
+              color: _autoText ? readableOn(background) : foreground,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.15,
               height: 1.2,
             ),
       ),
     );
-  }
-
-  /// Gently lifts dark accent hues toward cream in dark mode so tinted badges
-  /// stay crisp and readable on dark surfaces.
-  static Color _liftForDark(Color color) {
-    final luminance = color.computeLuminance();
-    final factor = luminance < 0.10 ? 0.42 : (luminance < 0.18 ? 0.30 : 0.22);
-    return Color.lerp(color, AppColors.cream, factor) ?? color;
   }
 }

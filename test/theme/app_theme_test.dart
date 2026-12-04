@@ -12,7 +12,7 @@ void main() {
     expect(AppColors.ink, const Color(0xFF111925));
     expect(AppColors.darkPaper, const Color(0xFF0F131E));
     expect(AppColors.darkSage, const Color(0xFF1D2836));
-    expect(AppColors.redOrange, const Color(0xFF111925));
+    expect(AppColors.redOrange, const Color(0xFF024950));
     expect(AppColors.riskHigh, const Color(0xFFE73213));
   });
 
