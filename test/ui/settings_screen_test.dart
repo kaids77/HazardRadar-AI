@@ -33,6 +33,15 @@ Future<AppSettings> _pump(WidgetTester tester, {ThemeData? theme, ValueChanged<b
   return settings;
 }
 
+/// Scrolls the staff row into view and taps it, which opens the staff sheet.
+Future<void> _openStaff(WidgetTester tester) async {
+  final row = find.text('City staff sign-in');
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('the reporter credit switch is off by default and hidden without a callback', (tester) async {
     await _pump(tester);
@@ -78,8 +87,10 @@ void main() {
     expect(find.text('Feedback'), findsOneWidget);
     expect(find.text('About Us'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Staff section'), 200);
+    await tester.scrollUntilVisible(find.text('City staff sign-in'), 200);
     expect(find.text('STAFF'), findsOneWidget);
+    await _openStaff(tester);
+    expect(find.text('Staff section'), findsOneWidget);
   });
 
   testWidgets('toggling the Theme switch saves dark and light mode', (tester) async {
@@ -157,5 +168,19 @@ void main() {
 
     expect(find.byKey(const ValueKey('settings-account-badge')), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('the staff form opens in a sheet from the staff row', (tester) async {
+    await _pump(tester);
+    await tester.scrollUntilVisible(find.text('City staff sign-in'), 200);
+    expect(find.text('Staff section'), findsNothing);
+
+    await _openStaff(tester);
+    expect(find.text('Staff section'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('Staff section'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Staff section'), findsNothing);
   });
 }

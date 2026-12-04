@@ -64,7 +64,9 @@ class AppLogo extends StatelessWidget {
       height: 1.05,
       color: primaryColor,
     );
-    final aiStyle = baseStyle.copyWith(color: sageColor);
+    // "AI" uses the deep teal of the main buttons in light mode, and a brighter teal
+    // in dark mode, where the deep teal would be too dark to read.
+    final aiStyle = baseStyle.copyWith(color: isDark ? AppColors.tealBright : AppColors.redOrange);
 
     final textWidget = twoLine
         ? Column(

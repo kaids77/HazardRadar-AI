@@ -34,6 +34,13 @@ abstract final class AppColors {
   static const error = Color(0xFFE73213);
   static const onError = Color(0xFF000000);
 
+  /// Dark mode fill for buttons, Report hazard, selected chips, and switches: a lighter
+  /// teal that stands out on the dark background, with off-white text (about 4.9:1).
+  static const tealDark = Color(0xFF13777F);
+
+  /// Bright teal for the "AI" in the logo on dark backgrounds (about 8:1).
+  static const tealBright = Color(0xFF5FB8BF);
+
   /// Dark mode background and panel.
   static const darkPaper = Color(0xFF0F131E);
   static const darkSage = Color(0xFF1D2836);
@@ -89,8 +96,8 @@ abstract final class AppTheme {
   static ThemeData _build(AppPalette p, Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final base = isLight ? const ColorScheme.light() : const ColorScheme.dark();
-    final primaryBg = isLight ? AppColors.redOrange : AppColors.cream;
-    final onPrimaryFg = isLight ? AppColors.cream : AppColors.ink;
+    final primaryBg = isLight ? AppColors.redOrange : AppColors.tealDark;
+    const onPrimaryFg = AppColors.cream;
     final outlineColor = p.ink.withValues(alpha: isLight ? 0.18 : 0.24);
     final scheme = base.copyWith(
       primary: primaryBg,
