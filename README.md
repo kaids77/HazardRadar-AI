@@ -81,11 +81,12 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   100 m), take a photo with the camera **or choose one from the gallery** (compressed to 150 KB or
   less), write a note, then review the AI result before publishing. If the AI is unreachable, an
   on-device keyword classifier answers, and the app sends the note to the AI again on a later launch.
-* **Radar AI Assistant:** a chat grounded in the 20 hazards nearest the map center, with risk
+* **Radar AI Assistant:** a chat grounded in 20 hazards: the nearest to you plus the 5 newest reports anywhere, each with its HZD reference and the date and time it was reported. It has risk
   analysis, recommendations, a 3-question commuter interview, and safe-detour modes. It also knows the
   city-wide report statuses (active, in progress, resolved, quarantined) and the newest resolved or
   moderated reports with their crews, so it can answer "How many are in progress?" or "Which crew fixed
-  HZD-…?". A "Report status" quick prompt asks exactly that. Only incident id, category, risk, status,
+  HZD-…?". A "Report status" quick prompt asks exactly that. It corrects itself when told it is wrong,
+  answers thanks and small talk briefly, and offers a **Send feedback** button for comments about the app. Only incident id, category, risk, status,
   and summary are sent; reporter ids and notes stay on the phone. Map actions are accepted only for
   incidents the app sent. Tapping a mode chip asks right away, a status indicator shows while the AI
   works, and each reply has a copy button.
@@ -382,8 +383,8 @@ Build a web release with `flutter build web --dart-define-from-file=dart_defines
 | What | Command | Count at `f573d32` |
 |---|---|---|
 | Static analysis | `flutter analyze` | 0 issues |
-| Flutter tests | `flutter test --no-pub` | 248 |
-| Proxy tests (Express and Worker) | `cd proxy; npm test` | 54 |
+| Flutter tests | `flutter test --no-pub` | 252 |
+| Proxy tests (Express and Worker) | `cd proxy; npm test` | 57 |
 | Firestore rules tests | `cd rules-test; npm install; npm run emulator:test` | 100 |
 
 - The rules tests start a local Firestore emulator on port 8085 (project `demo-hazardradar`) and never

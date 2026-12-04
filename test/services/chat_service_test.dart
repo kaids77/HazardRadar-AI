@@ -14,8 +14,9 @@ import 'package:hazardradarai/ui/chat/chat_controller.dart';
 
 const _here = LatLng(10.3236, 123.9322);
 
-Incident _incident(String id, double lat, {String reporter = 'secret-uid'}) => Incident(
+Incident _incident(String id, double lat, {String reporter = 'secret-uid', DateTime? createdAt}) => Incident(
       id: id,
+      createdAt: createdAt,
       category: 'Road',
       riskLevel: 'Medium',
       aiSummary: 'Pothole $id.',
@@ -60,7 +61,53 @@ void main() {
     expect(nearestIncidents(list, _here, limit: 2).map((i) => i.id), ['near', 'mid']);
   });
 
+  test('chatIncidents always keeps the newest reports, even far away', () {
+    final base = DateTime.utc(2026, 12, 4, 1);
+    final list = [
+      for (var i = 0; i < 25; i++) _incident('n$i', 10.3236 + i * 0.001, createdAt: base),
+      _incident('newest-far', 10.60, createdAt: base.add(const Duration(minutes: 5))),
+    ];
+    final picked = chatIncidents(list, _here, limit: 20, newest: 5);
+    expect(picked, hasLength(20));
+    expect(picked.map((i) => i.id), contains('newest-far'));
+    expect(picked.last.id, 'newest-far');
+    expect(picked.first.id, 'n0');
+  });
+
+  test('chatIncidents includes an HZD reference the user asks about, even far away', () {
+    final list = [
+      for (var i = 0; i < 25; i++) _incident('near$i', 10.3236 + i * 0.001),
+      _incident('farawayzz', 10.70),
+    ];
+    final picked = chatIncidents(list, _here, limit: 20, newest: 5, mentionedIn: 'what about hzd-faraWA?');
+    expect(picked, hasLength(20));
+    expect(picked.map((i) => i.id), contains('farawayzz'));
+    expect(chatIncidents(list, _here, limit: 20, newest: 5).map((i) => i.id), isNot(contains('farawayzz')));
+  });
+
+  test('ChatReply keeps the openFeedback action', () {
+    final reply = ChatReply.tryFromJson({
+      'reply': 'Thanks! Send it to the team.',
+      'actions': [
+        {'type': 'openFeedback'},
+      ],
+    }, {});
+    expect(reply?.actions, [const OpenFeedback()]);
+  });
+
   group('ProxyChatService', () {
+    test('sends when each incident was reported', () async {
+      late Map<String, dynamic> sent;
+      final service = _service(MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'reply': 'Latest is a pothole.', 'actions': []}), 200);
+      }));
+      await service.ask('newest report?',
+          incidents: [_incident('a', 10.3237, createdAt: DateTime.utc(2026, 12, 4, 1, 30))], around: _here);
+      expect((sent['incidents'] as List).single['reportedAt'], '4 Dec 2026 09:30 PHT');
+      expect((sent['incidents'] as List).single['reference'], 'HZD-A');
+    });
+
     test('sends only the nearest 20 incidents with whitelisted fields', () async {
       late Map<String, dynamic> sent;
       final service = _service(MockClient((request) async {
@@ -76,7 +123,7 @@ void main() {
       expect(sent['message'], 'safe?');
       final incidents = sent['incidents'] as List;
       expect(incidents, hasLength(20));
-      expect((incidents.first as Map).keys.toSet(), {'id', 'category', 'riskLevel', 'status', 'aiSummary'});
+      expect((incidents.first as Map).keys.toSet(), {'id', 'reference', 'category', 'riskLevel', 'status', 'aiSummary'});
       expect(jsonEncode(sent).contains('secret-uid'), isFalse);
       expect(sent.containsKey('status'), isFalse);
     });

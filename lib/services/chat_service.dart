@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/chat.dart';
 import '../models/incident.dart';
+import '../ui/map/incident_evidence.dart' show formatPhilippineTime;
 import 'proxy_client.dart';
 
 /// The assistant could not answer. The message is safe to show.
@@ -37,6 +38,10 @@ class ProxyChatService implements ChatService {
   static const int maxIncidents = 20;
   static const int maxHistoryTurns = 6;
 
+  /// How many of the newest reports are always sent, even when they are farther away
+  /// than the nearest ones, so Radar AI can answer "what was reported last?".
+  static const int newestAlwaysSent = 5;
+
   final ProxyClient _proxy;
 
   @override
@@ -54,7 +59,8 @@ class ProxyChatService implements ChatService {
       throw const ChatUnavailable('Keep your question under 500 characters.');
     }
 
-    final nearest = nearestIncidents(incidents, around, limit: maxIncidents);
+    final nearest = chatIncidents(incidents, around,
+        limit: maxIncidents, newest: newestAlwaysSent, mentionedIn: trimmed);
     const distance = Distance();
     String summaryWithDistance(Incident incident) {
       final meters = distance.as(LengthUnit.Meter, around, LatLng(incident.latitude, incident.longitude)).round();
@@ -72,10 +78,12 @@ class ProxyChatService implements ChatService {
           for (final incident in nearest)
             {
               'id': incident.id,
+              'reference': incident.reference,
               'category': incident.category,
               'riskLevel': incident.riskLevel,
               'status': incident.status,
               'aiSummary': summaryWithDistance(incident),
+              if (incident.createdAt != null) 'reportedAt': formatPhilippineTime(incident.createdAt!, withYear: true),
             },
         ],
         'history': [
@@ -107,4 +115,32 @@ List<Incident> nearestIncidents(List<Incident> incidents, LatLng around, {requir
       (incident, distance.as(LengthUnit.Meter, around, LatLng(incident.latitude, incident.longitude))),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
   return [for (final entry in byDistance.take(limit)) entry.$1];
+}
+
+/// What the chat sends: the [limit] incidents closest to [around], except that some
+/// are always included (they replace the farthest of the nearest): any incident whose
+/// HZD reference appears in [mentionedIn], then the [newest] most recently reported.
+/// Sorted nearest first.
+List<Incident> chatIncidents(
+  List<Incident> incidents,
+  LatLng around, {
+  required int limit,
+  required int newest,
+  String mentionedIn = '',
+}) {
+  final asked = {
+    for (final m in RegExp(r'HZD-?([A-Z0-9]{6})', caseSensitive: false).allMatches(mentionedIn))
+      'HZD-${m.group(1)!.toUpperCase()}',
+  };
+  final mentioned = [for (final i in incidents) if (asked.contains(i.reference)) i];
+  final byTime = [for (final i in incidents) if (i.createdAt != null) i]
+    ..sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
+  final mustKeep = <Incident>[];
+  for (final i in [...mentioned, ...byTime.take(newest)]) {
+    if (mustKeep.length < limit && !mustKeep.any((k) => k.id == i.id)) mustKeep.add(i);
+  }
+  final keepIds = {for (final i in mustKeep) i.id};
+  final rest = nearestIncidents([for (final i in incidents) if (!keepIds.contains(i.id)) i], around,
+      limit: limit - mustKeep.length);
+  return nearestIncidents([...mustKeep, ...rest], around, limit: limit);
 }

@@ -100,6 +100,12 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
 32. **Quick prompts:** tap the chips along the bottom.
     - **Report status** asks how many reports are active, in progress, resolved and quarantined. The answer should match the map and My Reports > Report transparency.
     - Also try typing "Which crew fixed HZD-…?" or "What does quarantined mean?"
+32b. **Kinds of messages:**
+    - "What is the latest report?" names the newest report by its HZD reference, with its date and time.
+    - Asking about a specific HZD reference works even when that hazard is far away.
+    - Say "that's wrong": it apologizes, re-checks, and corrects itself.
+    - Say "thanks" or "hi": one short friendly sentence, no hazard list.
+    - Say something about the app itself (a bug or an idea): it thanks you and shows a **Send feedback** button that opens the feedback form.
 32a. **Copy reply:** the copy icon under a reply copies it. A green "Reply copied." appears.
 33. **Action buttons:** tap "Show … on map" and "Report a hazard".
 34. **Reset:** try the restart icon ("Start over") and the close icon.

@@ -229,9 +229,10 @@ class VoteTally extends StatelessWidget {
 }
 
 /// 24-hour Philippine time (UTC+8), for example "18 Nov 09:23 PHT".
-String formatPhilippineTime(DateTime time) {
+/// [withYear] adds the year, for Radar AI, which otherwise guesses one.
+String formatPhilippineTime(DateTime time, {bool withYear = false}) {
   final ph = time.toUtc().add(const Duration(hours: 8));
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   String two(int n) => n.toString().padLeft(2, '0');
-  return '${ph.day} ${months[ph.month - 1]} ${two(ph.hour)}:${two(ph.minute)} PHT';
+  return '${ph.day} ${months[ph.month - 1]}${withYear ? ' ${ph.year}' : ''} ${two(ph.hour)}:${two(ph.minute)} PHT';
 }
