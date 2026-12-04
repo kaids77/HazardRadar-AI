@@ -126,10 +126,6 @@ class _UserManagerScreenState extends State<UserManagerScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              if (TabBadgeTracker.flaggedUsersCount(all) > 0) ...[
-                _FlaggedUsersReminder(count: TabBadgeTracker.flaggedUsersCount(all)),
-                const SizedBox(height: 10),
-              ],
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -507,39 +503,6 @@ class _ModerationBlock extends StatelessWidget {
   }
 }
 
-class _FlaggedUsersReminder extends StatelessWidget {
-  const _FlaggedUsersReminder({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      key: const ValueKey('flagged-users-reminder'),
-      decoration: BoxDecoration(
-        color: context.palette.sage,
-        borderRadius: AppTheme.radiusMd,
-        border: Border.all(color: AppColors.riskMedium, width: 1.5),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          CountBadge(count: count, urgent: true),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              count == 1
-                  ? '1 account has an active warning, suspension, or ban.'
-                  : '$count accounts have an active warning, suspension, or ban.',
-              style: textTheme.bodyMedium,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _Stat extends StatelessWidget {
   const _Stat({required this.label, required this.value});

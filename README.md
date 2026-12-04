@@ -104,13 +104,13 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
 * **My Reports:** your own reports with time, status, and crew. Tap a card to open its hazard sheet,
   search by id, category, risk, AI summary, or city note, and page through the list (5 per page). Cards whose status changed
   since you last looked are highlighted.
-* **Report Transparency:** at the bottom of My Reports, every user sees city-wide reports the city
+* **Report Transparency:** in its own sub-tab of My Reports, next to My reports, every user sees city-wide reports the city
   resolved (with the crew and the city's note) and reports moderators took off the map (quarantined
   with the reason, restored, or removed as spam), with Resolved and Quarantined counts, search, and a
   marker on new entries. A resolved entry shows "Reported by [name]" only if that reporter turned the
   credit on in Settings.
 * **Update Badges:** count badges on the bottom tabs say what changed since you last looked: new
-  hazards on Radar, status updates on My Reports, account reminders on Settings and the avatar, and,
+  hazards on Radar, status updates and new transparency entries on My Reports (each sub-tab shows its own count), account reminders on Settings and the avatar, and,
   for staff, open tickets and moderation work on Dispatch.
 * **Civic Trust Points and Levels:** 10 points per report and 10 more when the city resolves it.
   Levels unlock higher daily limits, heavier votes, and moderation tools.
@@ -138,8 +138,8 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   a photo preview, and risk and category badges; restore, or (admins only) purge permanently. Admins
   also get **Sync transparency log**, which adds reports resolved or quarantined before the public
   log existed.
-* **Tab Counts:** the Dispatch tab and its Queue, Quarantine, Users, and Analytics sub-tabs show live
-  count pills for work waiting.
+* **Tab Counts:** the Dispatch tab and its Queue and Quarantine sub-tabs show live count pills for
+  work waiting. Users and Analytics carry no tab badge.
 * **User Management (admins):** a list of names and roles with role and account-status filter chips;
   Warned, Suspended, and Banned users carry a coloured badge. Each user's page shows stats, a report
   history (quarantined now, removed as spam), and a suggested action from the moderation guideline
@@ -147,8 +147,7 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   role and level, account status (Warned, Suspended until a date, Banned), and the emergency
   no-daily-limit switch. Admins cannot change their own account.
 * **City Analytics (admins):** resolution rate, mean time to resolve, active counts by risk, category
-  share, 1 km hotspot cells, how many reports the AI classified (with a badge for reports still
-  waiting on AI triage), and the photo storage meter against the free 1 GiB.
+  share, 1 km hotspot cells, how many reports the AI classified, and the photo storage meter against the free 1 GiB.
 * **Staff Sign-In:** city-issued email and password accounts, or Google accounts with a staff role.
   A Google admin can add a staff password so the email form also works with their Gmail. Password
   fields have a show/hide toggle.
@@ -383,7 +382,7 @@ Build a web release with `flutter build web --dart-define-from-file=dart_defines
 | What | Command | Count at `f573d32` |
 |---|---|---|
 | Static analysis | `flutter analyze` | 0 issues |
-| Flutter tests | `flutter test --no-pub` | 245 |
+| Flutter tests | `flutter test --no-pub` | 248 |
 | Proxy tests (Express and Worker) | `cd proxy; npm test` | 54 |
 | Firestore rules tests | `cd rules-test; npm install; npm run emulator:test` | 100 |
 

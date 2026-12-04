@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/incident.dart';
@@ -13,6 +15,7 @@ import '../common/notification_badge.dart';
 import '../common/pagination.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
+import '../common/sub_tab_bar.dart';
 import '../map/incident_evidence.dart';
 import '../map/risk_style.dart';
 import 'transparency_section.dart';
@@ -35,7 +38,9 @@ extension on ReportFilter {
       };
 }
 
-/// Tab 2: the user's level, Civic Trust Points, and their own reports.
+/// Tab 2: the user's level, Civic Trust Points, and their own reports. With a
+/// [transparency] log it splits into two sub-tabs, My reports and Transparency, each
+/// with a count badge for updates.
 class MyReportsScreen extends StatefulWidget {
   const MyReportsScreen({
     super.key,
@@ -47,13 +52,18 @@ class MyReportsScreen extends StatefulWidget {
     this.onOpenIncident,
     this.updatedIds = const {},
     this.transparency,
+    this.onTransparencyNewCount,
   });
 
   final UserProfile profile;
   final MyReportsRepository reports;
 
-  /// The public report transparency log shown at the bottom. Null hides the section.
+  /// The public report transparency log, shown in its own sub-tab. Null shows My reports only.
   final TransparencyRepository? transparency;
+
+  /// Reports how many transparency entries arrived that the user has not opened yet,
+  /// so the bottom My Reports tab can count them too.
+  final ValueChanged<int>? onTransparencyNewCount;
 
   /// Opens the Google upgrade. Shown to guests only.
   final VoidCallback? onSignIn;
@@ -74,7 +84,7 @@ class MyReportsScreen extends StatefulWidget {
   State<MyReportsScreen> createState() => _MyReportsScreenState();
 }
 
-class _MyReportsScreenState extends State<MyReportsScreen> {
+class _MyReportsScreenState extends State<MyReportsScreen> with SingleTickerProviderStateMixin {
   late Stream<List<Incident>> _mine;
   ReportFilter _filter = ReportFilter.all;
   String _query = '';
@@ -83,21 +93,73 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   Map<String, String>? _seenSignatures;
   final Set<String> _localUpdatedIds = {};
 
-  /// The public transparency log, or null when the build has none.
-  Stream<List<TransparencyEntry>>? _log;
+  /// Sub-tabs (My reports, Transparency). Null when there is no transparency log.
+  TabController? _tabs;
+  bool _logTabOpen = false;
+
+  /// The transparency log. One live subscription feeds the sub-tab badge and the
+  /// list; [_log] replays the newest list to the list whenever its tab is opened.
+  StreamSubscription<List<TransparencyEntry>>? _logSub;
+  final StreamController<List<TransparencyEntry>> _logBus = StreamController.broadcast();
+  List<TransparencyEntry>? _logLatest;
+  Object? _logError;
+  late final Stream<List<TransparencyEntry>> _log = Stream.multi((listener) {
+    final error = _logError;
+    final latest = _logLatest;
+    if (error != null) {
+      listener.addError(error);
+    } else if (latest != null) {
+      listener.add(latest);
+    }
+    final sub = _logBus.stream.listen(listener.add, onError: listener.addError);
+    listener.onCancel = sub.cancel;
+  });
   Future<({int resolved, int quarantined})>? _logCounts;
+
+  /// Entries the user has seen (opened the Transparency tab since they arrived).
+  Set<String>? _logSeenKeys;
+
+  /// What was seen before the Transparency tab was last opened, so its list can mark
+  /// the rest New.
+  Set<String>? _logBaseline;
+  int _logNewCount = 0;
 
   @override
   void initState() {
     super.initState();
     _mine = widget.reports.watchMine(widget.profile.uid);
+    if (widget.transparency != null) {
+      _tabs = TabController(length: 2, vsync: this)..addListener(_onTabChanged);
+    }
     _subscribeLog();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _tabs?.dispose();
+    _logSub?.cancel();
+    _logBus.close();
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    final open = _tabs!.index == 1;
+    if (open && !_logTabOpen) _markLogSeen();
+    _logTabOpen = open;
+  }
+
+  /// Opening the Transparency tab marks every entry so far as seen.
+  void _markLogSeen() {
+    _logBaseline = _logSeenKeys;
+    final latest = _logLatest;
+    if (latest != null) _logSeenKeys = {for (final e in latest) TabBadgeTracker.transparencyKey(e)};
+    _setLogNewCount(0);
+  }
+
+  void _setLogNewCount(int count) {
+    if (count != _logNewCount && mounted) setState(() => _logNewCount = count);
+    widget.onTransparencyNewCount?.call(count);
   }
 
   bool _matchesQuery(Incident incident) {
@@ -113,19 +175,31 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   void _subscribeLog() {
     final repo = widget.transparency;
     if (repo == null) return;
-    // Refresh the total counts every time the live stream emits a change, so web
-    // and mobile chip counts update automatically without a manual refresh.
-    _log = repo.watchRecent().map((entries) {
-      final counts = repo.counts().catchError((Object _) => (resolved: 0, quarantined: 0));
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) setState(() => _logCounts = counts);
-        });
-      }
-      return entries;
-    });
     // A failed count only hides the numbers; the list still loads.
     _logCounts = repo.counts().catchError((Object _) => (resolved: 0, quarantined: 0));
+    _logSub?.cancel();
+    _logSub = repo.watchRecent().listen(
+      (entries) {
+        _logLatest = entries;
+        _logError = null;
+        final keys = {for (final e in entries) TabBadgeTracker.transparencyKey(e)};
+        // The first list counts as seen; later arrivals are new until the tab is opened.
+        final seen = _logSeenKeys ??= keys;
+        if (_logTabOpen) _logSeenKeys = {...seen, ...keys};
+        _logBus.add(entries);
+        if (!mounted) return;
+        // Refresh the totals on every change, so the chip counts stay current.
+        final counts = repo.counts().catchError((Object _) => (resolved: 0, quarantined: 0));
+        setState(() {
+          _logCounts = counts;
+        });
+        _setLogNewCount(keys.where((k) => !_logSeenKeys!.contains(k)).length);
+      },
+      onError: (Object error) {
+        _logError = error;
+        _logBus.addError(error);
+      },
+    );
   }
 
   @override
@@ -176,7 +250,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             if (_filter.matches(incident) && _matchesQuery(incident)) incident,
         ];
         final page = paginate(shown, page: _page);
-        return PullToRefresh(
+        final hasTabs = _tabs != null;
+        final myReports = PullToRefresh(
           onRefresh: _reload,
           child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -197,7 +272,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             Row(
               children: [
                 const Text('My reports', style: _heading),
-                if (updatedIds.isNotEmpty) ...[
+                // With sub-tabs, the count sits on the My reports tab instead.
+                if (updatedIds.isNotEmpty && !hasTabs) ...[
                   const SizedBox(width: 8),
                   CountBadge(
                     key: const ValueKey('my-reports-header-badge'),
@@ -281,14 +357,44 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               ],
               PaginationBar(page: page, onPageChanged: (next) => setState(() => _page = next)),
             ],
-            if (_log != null && _logCounts != null) ...[
-              const SizedBox(height: 20),
-              const Divider(),
-              const SizedBox(height: 16),
-              TransparencySection(key: const ValueKey('transparency'), entries: _log!, counts: _logCounts!),
-            ],
           ],
           ),
+        );
+        final tabs = _tabs;
+        if (tabs == null) return myReports;
+        return Column(
+          children: [
+            SubTabBar(
+              controller: tabs,
+              tabs: [
+                (label: 'My reports', count: updatedIds.length, urgent: false),
+                (label: 'Transparency', count: _logNewCount, urgent: false),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                controller: tabs,
+                children: [
+                  myReports,
+                  PullToRefresh(
+                    onRefresh: _reload,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        TransparencySection(
+                          key: const ValueKey('transparency'),
+                          entries: _log,
+                          counts: _logCounts!,
+                          seenKeys: _logBaseline ?? _logSeenKeys,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );

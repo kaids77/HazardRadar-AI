@@ -575,7 +575,7 @@ Sub-tabs: **Queue** and **Quarantine** for all staff. **Users** and **Analytics*
 ### 12.3 Users (admin)
 **The list:** a search box ("Search by name"), filter chips with counts (**All**, **Staff**, **Warned**, **Suspended / Banned**, since 26 Nov), then one row per user with initials, the name, and the role (level title). Your own row ends with "(you)". Nothing else is on the row, so the list scans quickly.
 
-**Highlighted users (since 27 Nov):** a user who is Warned, Suspended, or Banned is marked with a coloured badge on their row (amber for Warned, red for Suspended or Banned), and the Users sub-tab counts them. This keeps restricted accounts in view so the admin can follow up, for example when a suspension ends.
+**Highlighted users (since 27 Nov):** a user who is Warned, Suspended, or Banned is marked with a coloured badge on their row (amber for Warned, red for Suspended or Banned). Since 4 Dec the Users and Analytics sub-tabs carry no count badge, and flagged users no longer add to the Dispatch tab count; only Queue and Quarantine, which list work to act on, are counted. This keeps restricted accounts in view so the admin can follow up, for example when a suspension ends.
 
 **Names:** a saved name always shows. Without one, the row says "Guest" for Level 1 and "Name not set yet" for everyone else. It never shows "Unnamed user" or a raw uid. A Google user who has no name gets the "Your name" box the next time they open the app, and their real name then appears here.
 
@@ -593,7 +593,7 @@ Each change shows a green "Role saved." / "Status saved." / "Limit setting saved
 A suspended or banned user can no longer file reports; this is enforced by the rules.
 
 ### 12.4 Analytics (admin)
-Computed on the phone from the newest 500 reports: resolution rate, mean time to resolve, totals, active by risk, in progress, resolved today, quarantined, category share bar, top 1 km hotspot cells (geohash), AI health (share classified by Radar AI vs offline), and the storage meter (estimated photo storage against the free 1 GiB, and about how many more uploads fit). Since 27 Nov, count badges flag hotspot cells and reports still waiting for AI triage. Because it reads only the newest 500, numbers for a larger city would be partial; the footer says so.
+Computed on the phone from the newest 500 reports: resolution rate, mean time to resolve, totals, active by risk, in progress, resolved today, quarantined, category share bar, top 1 km hotspot cells (geohash), AI health (share classified by Radar AI vs offline), and the storage meter (estimated photo storage against the free 1 GiB, and about how many more uploads fit). The hotspot and AI-triage count badges were removed in December; the numbers are in the cards themselves. Because it reads only the newest 500, numbers for a larger city would be partial; the footer says so.
 
 ---
 

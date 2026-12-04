@@ -107,14 +107,6 @@ class TabBadgeTracker {
     return count;
   }
 
-  /// Actionable count for the Admin Users sub-tab: accounts that are WARNED, SUSPENDED, or BANNED.
-  static int flaggedUsersCount(Iterable<UserProfile> users) {
-    var count = 0;
-    for (final user in users) {
-      if (user.accountStatus != UserProfile.accountActive) count++;
-    }
-    return count;
-  }
 }
 
 /// Formats a notification count for compact pill display (`1`..`99`, or `99+`).

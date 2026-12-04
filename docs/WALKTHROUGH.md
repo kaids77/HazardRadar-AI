@@ -43,7 +43,7 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
 5. **Top bar:** a round avatar (your photo, or your initials) at the top right, with no name next to it. Guests see a person icon. Tap it and the Account sheet opens with your name.
 6. **Tabs:** Radar, My Reports and Settings. A fourth tab, Dispatch, appears only for ADMIN or DISPATCHER.
 6a. **Tab badges:** a number on a tab means something changed since you last opened it.
-   - **Radar:** new hazards. **My Reports:** your reports whose status, crew or note changed, plus a reminder to pick a focus badge (Level 3). **Settings** and the avatar: 1 for an account without a saved name, and 1 when the account is not Active (Warned, Suspended or Banned).
+   - **Radar:** new hazards. **My Reports:** your reports whose status, crew or note changed, new Report transparency entries, plus a reminder to pick a focus badge (Level 3). **Settings** and the avatar: 1 for an account without a saved name, and 1 when the account is not Active (Warned, Suspended or Banned).
    - **Dispatch (staff):** open tickets plus quarantined reports, plus (admins) Warned, Suspended or Banned users.
    - Open the tab and its badge clears.
 7. **Report hazard button:** it shows on the Radar tab only.
@@ -129,8 +129,9 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
     - Each card shows the time, the status and, once assigned, the crew. Tap a card to open its hazard sheet.
     - A card whose status, crew or note changed since you last looked carries an **Updated** pill.
     - Long lists show 5 cards per page with **Previous** and **Next**.
-41. **Pull-to-refresh:** pull down to refresh. This also reloads Report transparency.
-    - **Report transparency** (bottom of the tab, every user, guests too): chips **All**, **Resolved (n)**, **Quarantined (n)**, and a search box ("Search transparency log: HZD id, crew, category").
+41. **Pull-to-refresh:** pull down to refresh.
+    - My Reports has two sub-tabs, **My reports** and **Transparency**, each with its own count pill: updated reports on the first, new transparency entries on the second. Opening Transparency clears its count.
+    - **Report transparency** (the Transparency sub-tab, every user, guests too): chips **All**, **Resolved (n)**, **Quarantined (n)**, and a search box ("Search transparency log: HZD id, crew, category").
     - Entries added since you last looked carry a **New** pill. The list is paged like your reports.
     - A resolved entry shows the HZD id, category, risk, date, **Crew:** name, and **City note:**.
     - A quarantined entry shows the reason: "Community votes: marked fixed or fake" or "Flagged as spam or duplicate by a Sentinel". Restored and removed entries say so.
@@ -163,7 +164,7 @@ Settings is grouped into cards: **ACCOUNT**, **GENERAL**, **PRIVACY**, **ABOUT**
 51. **Google sign-in (guest):** "Continue with Google" links your account. A green "Signed in with Google. You are now a Civic Scout." appears, then the agreements box (step 3a) and the "Your name" box. "Continue as guest" closes the sheet.
 
 ## K. Dispatch (ADMIN account)
-51a. **Sub-tab counts:** Queue, Quarantine, Users and Analytics show live count pills for waiting work.
+51a. **Sub-tab counts:** Queue and Quarantine show live count pills for waiting work. Users and Analytics have none.
 52. **Queue:** KPI blocks, a search box ("Search queue: HZD id, category, crew, summary"), risk chips and status chips with counts. Tickets are sorted High first, oldest first.
     - When High-risk tickets wait for a crew, a banner says "1 High-risk report is waiting for a crew to start work." (or "N High-risk reports…").
 53. **Ticket actions:** Start work, Resolve (the note is required), Crew and Override AI. Each shows a green or red message.
@@ -176,13 +177,13 @@ Settings is grouped into cards: **ACCOUNT**, **GENERAL**, **PRIVACY**, **ABOUT**
     - Admins: **Sync transparency log** adds older resolved and quarantined reports once. A second run says "The transparency log is up to date."
     - Resolving a ticket in the Queue adds a Resolved entry with the crew and note.
 55. **Users list:** a search box, filter chips **All**, **Staff**, **Warned** and **Suspended / Banned** with counts, and one row per user with initials, name and role only. Your row ends with "(you)". Users without a name show "Guest" (Level 1) or "Name not set yet", never "Unnamed user".
-    - Warned users carry an amber badge, Suspended or Banned users a red one. The Users sub-tab counts them.
+    - Warned users carry an amber badge, Suspended or Banned users a red one. The Users sub-tab itself has no count badge.
 56. **User page:** tap a row.
     - It shows the photo, name, role, status badge, and **Report history**: points, reports, resolved, accuracy, **Quarantined now** and **Removed as spam**.
     - A **Suggested:** box follows the moderation guideline in `docs/STAFF_SETUP.md` (for example "Suggested: Warn" for an Active user with 2 quarantined or removed reports). It ends with "A hint only. The app never warns, suspends, or bans anyone by itself." Pull down to recount.
     - Actions: Role, Account status (suspension asks for 1, 3, 7 or 30 days) and the no-daily-limit switch. Each shows a green "… saved." message.
     - On your own page the actions are greyed out, with a red "You cannot change your own account."
-57. **Analytics:** the numbers, hotspots, AI health and the photo storage meter. A badge shows how many reports still wait for AI triage, and another flags hotspots.
+57. **Analytics:** the numbers, hotspots, AI health and the photo storage meter. No count badges.
 
 ## L. Dark mode pass
 58. **Repeat in Dark:** switch to Dark (step 47), then go back through C to K quickly. Look for dark text on the dark background or light text on a light panel, and report the screen.
