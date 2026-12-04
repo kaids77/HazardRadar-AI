@@ -355,9 +355,13 @@ Hidden on step 1. On other steps it goes back one step. The phone's system back 
 **Where:** the "Ask Radar AI" button under the filter chips. Hidden when there is no proxy.
 
 ### 7.1 What it sends
-Your question (max 500 characters), the **20 hazards nearest to the middle of the map** (id, category, risk, status, summary only), up to 6 earlier messages, the selected mode, and a **report status summary**. Reporter ids and notes never leave the phone.
+Your question (max 500 characters), **20 hazards** (id, HZD reference, category, risk, status, summary, and the Philippine date and time it was reported), up to 6 earlier messages, the selected mode, and a **report status summary**. Reporter ids and notes never leave the phone.
 
 **Report status summary (since 21 Nov).** Active and in-progress counts come from the loaded map pins. Resolved and quarantined counts, and the 10 newest resolved or moderated reports (HZD id, category, what happened, reason, crew), come from the public transparency log. The proxy checks every number and label against fixed limits and adds a fixed explanation of each status to the prompt, so Radar AI can answer "How many are in progress?", "What was resolved recently?", "Which crew fixed HZD-…?" or "What does quarantined mean?". If the log cannot be read within 3 seconds, the question is still sent without it. The **Report status** quick prompt asks the counts in one tap.
+
+**Which 20 hazards (since 4 Dec):** the nearest ones, except that the 5 newest reports anywhere are always included, and so is any hazard whose HZD reference you typed. Without that, "What is the latest report?" or "What about HZD-…?" could not be answered when the hazard was far away. Dates carry the year so the AI never has to guess one.
+
+**How it answers (since 4 Dec):** the proxy's fixed instructions tell Radar AI how to handle each kind of message: hazard questions from the data only (and "I cannot see it" rather than a guess), corrections (apologise, re-check, correct), thanks and small talk (one short sentence), feedback about the app (thank you, plus a **Send feedback** button that opens the feedback form; the app accepts only that fixed action), and off-topic questions (a polite refusal). "Latest report" means the newest reported hazard; the status summary is used only for questions about what was resolved or moderated.
 
 **Why the map centre, not your GPS:** you can pan to another area and ask about it. The 20-hazard cap and 6-message history keep the request small and cheap.
 
@@ -456,9 +460,9 @@ These are checked when the app starts a session (`LevelPolicy.dueUpgrade`) and t
 **Why your list is only yours:** the query filters on your uid, and the rules allow you to read your own reports even when they are private or quarantined.
 
 ### 9.1 Report transparency (every user, since 21 Nov)
-**What you see:** at the bottom of My Reports, a **Report transparency** heading, chips **All**, **Resolved (n)** and **Quarantined (n)**, and the 30 newest city-wide entries. A resolved entry shows the HZD id, category, risk, date, **Crew:** and **City note:**. A quarantined entry shows the reason ("Community votes: marked fixed or fake" or "Flagged as spam or duplicate by a Sentinel"). Restored and removed entries say "Restored by a moderator" and "Removed as spam".
+**What you see:** in the **Transparency** sub-tab of My Reports (since 4 Dec; before that it sat at the bottom of the list), a **Report transparency** heading, chips **All**, **Resolved (n)** and **Quarantined (n)**, and the 30 newest city-wide entries. A resolved entry shows the HZD id, category, risk, date, **Crew:** and **City note:**. A quarantined entry shows the reason ("Community votes: marked fixed or fake" or "Flagged as spam or duplicate by a Sentinel"). Restored and removed entries say "Restored by a moderator" and "Removed as spam".
 
-Since 26 to 27 Nov the section also has a search box ("Search transparency log: HZD id, crew, category"), a **New** pill on entries added since you last looked, and the same 5-per-page paging as your reports. The list is live: a new entry appears without pulling down.
+Since 26 to 27 Nov the section also has a search box ("Search transparency log: HZD id, crew, category"), a **New** pill on entries added since you last looked, and the same 5-per-page paging as your reports. The list is live: a new entry appears without pulling down. The Transparency sub-tab shows a count of new entries, which is added to the My Reports tab badge, and clears when you open it.
 
 **Why it is a separate list:** other users cannot read quarantined reports, because they may contain spam text. The log lives in its own collection, `transparency/{incidentId}`, and holds only safe fields: category, risk, what happened, reason, crew, city note and date. It never holds the reporter's id, the note, or the photo, and it never shows which staff account resolved a report.
 

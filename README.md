@@ -86,8 +86,8 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   city-wide report statuses (active, in progress, resolved, quarantined) and the newest resolved or
   moderated reports with their crews, so it can answer "How many are in progress?" or "Which crew fixed
   HZD-…?". A "Report status" quick prompt asks exactly that. It corrects itself when told it is wrong,
-  answers thanks and small talk briefly, and offers a **Send feedback** button for comments about the app. Only incident id, category, risk, status,
-  and summary are sent; reporter ids and notes stay on the phone. Map actions are accepted only for
+  answers thanks and small talk briefly, and offers a **Send feedback** button for comments about the app. Only incident id, HZD reference, category, risk,
+  status, summary, and report time are sent; reporter ids and notes stay on the phone. Map actions are accepted only for
   incidents the app sent. Tapping a mode chip asks right away, a status indicator shows while the AI
   works, and each reply has a copy button.
 * **Hazard-Avoiding Walking Route:** pick a destination within 10 km. The route keeps at least 30 m
@@ -276,6 +276,7 @@ hazardradarai/
 ├── rules-test/                   <-- Firestore rules tests against the emulator
 ├── docs/                         <-- Walkthrough, explanations, staff setup
 ├── assets/                       <-- Fonts (DM Serif Display) and the splash image
+├── tool/                         <-- Launcher icon generator (flutter test tool/launcher_icons_test.dart)
 ├── android/                      <-- Android project
 ├── web/                          <-- Web project
 ├── firestore.rules               <-- Security rules (publish in the Firebase console)
