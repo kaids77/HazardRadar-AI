@@ -92,10 +92,11 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
 * **Hazard-Avoiding Walking Route:** pick a destination within 10 km. The route keeps at least 30 m
   from High and Medium hazards when the streets allow it and detours around the hazard that blocks the
   way. The suggested safe route is drawn **green**. When the shortest way passes a hazard, it is drawn
-  **red** underneath, and a small key explains both. When no safer route exists, the route is red and
-  the panel says so plainly. A destination marker shows where you are going, and the app suggests a
-  safer route when a High or Medium hazard comes within 30 m of the one you are on. If the proxy cannot be reached, the app asks the
-  public OSRM router directly (it sends only coordinates) and picks the safest route on the phone.
+  in semi-transparent **red** on top (so both stay visible), and a small key explains both. When no
+  safer route exists, the route is red and the panel says so plainly. A destination marker shows where
+  you are going, and the app suggests a safer route when a High or Medium hazard comes within 30 m of
+  the one you are on. If the proxy is unreachable or refuses the request, the app asks the public OSRM
+  router directly (it sends only coordinates) and picks the safest route on the phone.
 * **Community Verification:** Google-linked users vote "Still here" or "Fixed or fake" within 200 m.
   The sheet shows the result right away in green: "Vote recorded.", "Verified…" at +3 net votes (the
   Verified badge appears), or, at -3, that the report is now hidden and sent to a moderator.
@@ -140,7 +141,7 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
 * **Tab Counts:** the Dispatch tab and its Queue, Quarantine, Users, and Analytics sub-tabs show live
   count pills for work waiting.
 * **User Management (admins):** a list of names and roles with role and account-status filter chips;
-  users who need a moderation action are highlighted. Each user's page shows stats, a report
+  Warned, Suspended, and Banned users carry a coloured badge. Each user's page shows stats, a report
   history (quarantined now, removed as spam), and a suggested action from the moderation guideline
   (see [docs/STAFF_SETUP.md](docs/STAFF_SETUP.md)). The suggestion is a hint only; the admin changes
   role and level, account status (Warned, Suspended until a date, Banned), and the emergency
@@ -555,7 +556,10 @@ More cases, with the reason behind each: [`docs/WALKTHROUGH_WHY.md`](docs/WALKTH
 
 | File | What it covers |
 |---|---|
-| [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) | Step-by-step manual test path through every screen (58 steps) |
+| [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) | Step-by-step manual test path through every screen (58 numbered steps, plus lettered sub-steps for newer features) |
 | [`docs/WALKTHROUGH_WHY.md`](docs/WALKTHROUGH_WHY.md) | Why each screen, action, and message behaves as it does, plus a change log |
-| [`docs/STAFF_SETUP.md`](docs/STAFF_SETUP.md) | Creating staff accounts and giving roles |
+| [`docs/STAFF_SETUP.md`](docs/STAFF_SETUP.md) | Creating staff accounts, giving roles, working in Dispatch, and the moderation guideline |
+| [`docs/PLAN_TRANSPARENCY_AND_ROUTES.md`](docs/PLAN_TRANSPARENCY_AND_ROUTES.md) | Finished plan (21 Nov): vote outcomes, transparency log, status-aware Radar AI, colored routes |
+| [`docs/PLAN_MODERATION_SIGNALS.md`](docs/PLAN_MODERATION_SIGNALS.md) | Finished plan (21 Nov): reporter line for staff, moderation suggestions, opt-in reporter credit |
+| [`rules-test/README.md`](rules-test/README.md) | Running the Firestore rules tests |
 | `firestore.rules` | The comments above each rule explain what it allows |
