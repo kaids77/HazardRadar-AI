@@ -44,8 +44,12 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Local Node proxy
+# Local Node proxy & Cloudflare Wrangler
 proxy/node_modules/
+.wrangler/
+proxy/.wrangler/
+.dev.vars
+proxy/.dev.vars
 
 # Secrets: never commit the local environment file (.env.example stays tracked)
 .env
