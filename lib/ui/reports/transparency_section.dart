@@ -26,17 +26,22 @@ extension on TransparencyFilter {
       };
 }
 
-/// "Report transparency" at the bottom of My Reports, for every user: city-wide reports
+/// "Report transparency", the second sub-tab of My Reports, for every user: city-wide reports
 /// that were resolved (with the crew and the city's note) or moderated (quarantined,
 /// restored, or removed as spam, with the reason).
 class TransparencySection extends StatefulWidget {
-  const TransparencySection({super.key, required this.entries, required this.counts});
+  const TransparencySection({super.key, required this.entries, required this.counts, this.seenKeys});
 
   /// The newest entries. The parent re-creates it on pull-to-refresh.
   final Stream<List<TransparencyEntry>> entries;
 
   /// Totals beyond the newest entries. Null while loading or when it failed.
   final Future<({int resolved, int quarantined})> counts;
+
+  /// Entries the user had already seen before opening this list (keys from
+  /// [TabBadgeTracker.transparencyKey]). Anything else is marked New. Null treats the
+  /// first list shown as seen.
+  final Set<String>? seenKeys;
 
   @override
   State<TransparencySection> createState() => _TransparencySectionState();
@@ -146,15 +151,11 @@ class _TransparencySectionState extends State<TransparencySection> {
               return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
             }
             final allEntries = snapshot.data!;
-            if (_seenKeys == null) {
-              _seenKeys = {for (final e in allEntries) TabBadgeTracker.transparencyKey(e)};
-            } else {
-              for (final e in allEntries) {
-                final key = TabBadgeTracker.transparencyKey(e);
-                if (!_seenKeys!.contains(key)) {
-                  _newKeys.add(key);
-                }
-              }
+            final seen = _seenKeys ??=
+                widget.seenKeys ?? {for (final e in allEntries) TabBadgeTracker.transparencyKey(e)};
+            for (final e in allEntries) {
+              final key = TabBadgeTracker.transparencyKey(e);
+              if (!seen.contains(key)) _newKeys.add(key);
             }
             final shown = [
               for (final entry in allEntries)

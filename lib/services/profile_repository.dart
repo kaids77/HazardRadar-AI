@@ -31,6 +31,10 @@ abstract interface class ProfileRepository {
 
   /// Turns the public "Reported by" credit on the user's resolved reports on or off.
   Future<void> setCreditName(String uid, bool value);
+
+  /// Records, once, that the user accepted the Privacy Policy, Terms of Service, and
+  /// Community Guidelines (server time), so no device asks again.
+  Future<void> acceptLegal(String uid);
 }
 
 class FirestoreProfileRepository implements ProfileRepository {
@@ -136,6 +140,10 @@ class FirestoreProfileRepository implements ProfileRepository {
     await _db.collection(usersCollection).doc(uid).update({'creditName': value});
     await _syncResolvedCredit(uid);
   }
+
+  @override
+  Future<void> acceptLegal(String uid) =>
+      _db.collection(usersCollection).doc(uid).update({'legalAcceptedAt': FieldValue.serverTimestamp()});
 
   static const int _creditBatchSize = 5;
 

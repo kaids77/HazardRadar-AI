@@ -173,15 +173,18 @@ class MapSquareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final bg = active ? palette.ink : palette.sage;
-    final fg = active ? palette.paper : palette.ink;
+    // On (for example while picking a safe-route destination) uses the teal accent of
+    // the other main buttons, not black.
+    final scheme = Theme.of(context).colorScheme;
+    final bg = active ? scheme.primary : palette.sage;
+    final fg = active ? scheme.onPrimary : palette.ink;
     return Tooltip(
       message: tooltip,
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(
           borderRadius: AppTheme.radiusMd,
-          side: BorderSide(color: palette.ink.withValues(alpha: active ? 0.9 : 0.3), width: 1.2),
+          side: BorderSide(color: active ? scheme.primary : palette.ink.withValues(alpha: 0.3), width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

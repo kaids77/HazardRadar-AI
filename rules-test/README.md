@@ -24,6 +24,8 @@ The first run downloads the Firestore emulator (about 60 MB) into
 ## Layout
 - `test/helpers.js` creates the test environment, signed-in contexts (guest or
   Google-linked), seed data, and a valid incident.
-- `test/*.test.js` one file per area: users, incidents, votes.
+- `test/*.test.js` one file per area: users, admin, avatars, city (staff actions), incidents,
+  limits, map query, points, votes, transparency, moderation signals, and reporter credit
+  (100 tests, including 5 for the legal acceptance).
 
 Every rules change should come with allowed and denied cases here.

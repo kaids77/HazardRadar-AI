@@ -6,6 +6,7 @@ import '../../models/user_profile.dart';
 import '../../services/app_settings.dart';
 import '../../services/report_limit_policy.dart';
 import '../../theme/app_theme.dart';
+import '../common/google_logo.dart';
 import '../common/notification_badge.dart';
 import '../common/pull_to_refresh.dart';
 import '../common/status_style.dart';
@@ -29,6 +30,7 @@ class SettingsScreen extends StatelessWidget {
     this.onCreditName,
     this.staffSection,
     this.onRefresh,
+    this.onSignOut,
   });
 
   final UserProfile profile;
@@ -58,6 +60,10 @@ class SettingsScreen extends StatelessWidget {
 
   /// Reloads the profile (level, role) on pull-to-refresh.
   final Future<void> Function()? onRefresh;
+
+  /// Signs a Google or staff email account out (back to a guest). Shown at the very
+  /// bottom of Settings, only for accounts. Null hides it.
+  final Future<void> Function()? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -136,12 +142,13 @@ class SettingsScreen extends StatelessWidget {
                                     ),
                                     child: const Text('Level details'),
                                   )
-                                : ElevatedButton(
+                                : ElevatedButton.icon(
                                     onPressed: onAccount,
                                     style: ElevatedButton.styleFrom(
                                       shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
                                     ),
-                                    child: const Text('Sign in with Google'),
+                                    icon: const GoogleLogo(size: 20),
+                                    label: const Text('Sign in with Google'),
                                   ),
                         ],
                       ),
@@ -225,8 +232,36 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 _SettingsCard(
                   title: 'STAFF',
-                  child: staffSection!,
+                  child: _SettingsSheetRow(
+                    key: const ValueKey('settings-staff-row'),
+                    icon: Icons.badge_outlined,
+                    title: 'City staff sign-in',
+                    subtitle: 'For city crews and admins only',
+                    child: staffSection!,
+                  ),
                 ),
+              ],
+              if (hasAccount && onSignOut != null) ...[
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  key: const ValueKey('settings-sign-out'),
+                  onPressed: onSignOut,
+                  icon: const Icon(Icons.logout, size: 20),
+                  label: const Text('Sign out'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error, width: 1.4),
+                    shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your points and reports stay on your account. After signing out you browse as a guest.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
               ],
             ],
           ),
@@ -311,6 +346,97 @@ class _SettingsToggleRow extends StatelessWidget {
           : Text(subtitle!, style: textTheme.bodySmall?.copyWith(color: palette.ink.withValues(alpha: 0.7))),
       value: value,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// A settings row that opens [child] in a bottom sheet, like Feedback and About Us,
+/// so guests see one quiet row instead of the staff form.
+///
+/// The sheet shows the newest [child]: when the screen rebuilds (for example after a
+/// staff sign-in changes the profile), the open sheet updates too.
+class _SettingsSheetRow extends StatefulWidget {
+  const _SettingsSheetRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  @override
+  State<_SettingsSheetRow> createState() => _SettingsSheetRowState();
+}
+
+class _SettingsSheetRowState extends State<_SettingsSheetRow> {
+  // Not disposed on purpose: an open sheet may still listen after this row leaves the
+  // tree (a sign-in can rebuild the whole screen). It holds no resources.
+  late final ValueNotifier<Widget> _content = ValueNotifier(widget.child);
+
+  @override
+  void didUpdateWidget(covariant _SettingsSheetRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _content.value = widget.child;
+  }
+
+  Future<void> _open() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) {
+          final palette = sheetContext.palette;
+          return SafeArea(
+            child: Padding(
+              // Keep the fields above the keyboard.
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: palette.ink.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ValueListenableBuilder<Widget>(
+                      valueListenable: _content,
+                      builder: (_, child, _) => child,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+      shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusSm),
+      leading: Icon(widget.icon, color: palette.ink, size: 22),
+      title: Text(widget.title, style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+      subtitle: Text(
+        widget.subtitle,
+        style: textTheme.bodySmall?.copyWith(color: palette.ink.withValues(alpha: 0.7)),
+      ),
+      trailing: Icon(Icons.chevron_right, color: palette.ink.withValues(alpha: 0.55), size: 20),
+      onTap: _open,
     );
   }
 }

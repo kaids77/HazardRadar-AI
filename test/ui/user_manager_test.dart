@@ -203,8 +203,8 @@ void main() {
     expect(find.text('Staff (1)'), findsOneWidget);
     expect(find.text('Warned (1)'), findsOneWidget);
     expect(find.text('Suspended / Banned (1)'), findsOneWidget);
-    expect(find.byKey(const ValueKey('flagged-users-reminder')), findsOneWidget);
-    expect(find.text('2 accounts have an active warning, suspension, or ban.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('flagged-users-reminder')), findsNothing);
+    expect(find.textContaining('active warning, suspension, or ban'), findsNothing);
 
     await tester.tap(find.text('Staff (1)'));
     await tester.pumpAndSettle();

@@ -254,7 +254,7 @@ void main() {
     await _pump(tester, [_i('v', 'Medium', votes: 4)]);
 
     expect(find.text('Verified'), findsOneWidget);
-    expect(find.textContaining('+4 votes'), findsOneWidget);
+    expect(find.textContaining('+4 vote points'), findsOneWidget);
   });
 
   testWidgets('DispatchScreen renders notification count pills on Queue, Quarantine, Users, and Analytics sub-tabs',

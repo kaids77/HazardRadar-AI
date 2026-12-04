@@ -201,9 +201,21 @@ service cloud.firestore {
           && (request.resource.data.creditName == false || !isBlocked());
       }
 
+      // A user records, once, that they accepted the Privacy Policy, Terms of Service,
+      // and Community Guidelines. The time must be the server's, and it cannot be
+      // changed or removed afterwards.
+      function isLegalAcceptance() {
+        return signedIn()
+          && request.auth.uid == uid
+          && !('legalAcceptedAt' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['legalAcceptedAt'])
+          && request.resource.data.legalAcceptedAt == request.time;
+      }
+
       allow update: if isAdminUserUpdate() || isDisplayNameUpdate()
           || isGoogleUpgrade() || isReportCounterUpdate() || isResolveCredit()
-          || isMeritUpgrade() || isFocusBadgeChoice() || isRemovalCount() || isCreditNameChoice();
+          || isMeritUpgrade() || isFocusBadgeChoice() || isRemovalCount() || isCreditNameChoice()
+          || isLegalAcceptance();
 
       allow delete: if false;
     }

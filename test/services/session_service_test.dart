@@ -66,6 +66,9 @@ class FakeProfileRepository implements ProfileRepository {
   Future<void> setCreditName(String uid, bool value) async {}
 
   @override
+  Future<void> acceptLegal(String uid) async {}
+
+  @override
   Stream<UserProfile> watchProfile(String uid) => const Stream.empty();
 }
 

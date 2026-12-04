@@ -7,6 +7,7 @@ import '../../services/level_policy.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
+import '../common/google_logo.dart';
 
 /// Why the upgrade prompt opened. Changes only the first line of text.
 enum UpgradeReason { manual, vote, reportLimit }
@@ -230,7 +231,14 @@ class _AccountSheetState extends State<AccountSheet> {
                     color: Theme.of(context).colorScheme.onPrimary,
                   ),
                 )
-              : const Text('Continue with Google'),
+              : const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GoogleLogo(size: 22),
+                    SizedBox(width: 10),
+                    Text('Continue with Google'),
+                  ],
+                ),
         ),
         const SizedBox(height: 8),
         TextButton(

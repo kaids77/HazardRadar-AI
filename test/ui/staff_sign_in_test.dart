@@ -26,7 +26,6 @@ Widget _app(Future<UserProfile?> Function() onCheck) => MaterialApp(
             googleEmail: 'staff@example.com',
             onCheckAccess: onCheck,
             onSignIn: (_, _) async => _scout,
-            onSignOut: () async {},
           ),
         ),
       ),
@@ -49,8 +48,7 @@ void main() {
     expect(tester.widget<FeedbackMessage>(find.byType(FeedbackMessage)).tone, FeedbackTone.error);
   });
 
-  testWidgets('a Google account can sign out from Settings', (tester) async {
-    var signedOut = false;
+  testWidgets('the staff section has no Sign out button; Settings has it instead', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -62,16 +60,12 @@ void main() {
               googleEmail: 'staff@example.com',
               onCheckAccess: () async => _scout,
               onSignIn: (_, _) async => _scout,
-              onSignOut: () async => signedOut = true,
             ),
           ),
         ),
       ),
     );
-
-    await tester.tap(find.text('Sign out'));
-    await tester.pump();
-    expect(signedOut, isTrue);
+    expect(find.text('Sign out'), findsNothing);
   });
 
   testWidgets('checking access after an admin set the role reports that staff access is on', (tester) async {
@@ -97,7 +91,6 @@ void main() {
               profile: const UserProfile(uid: 'g', role: 'CITIZEN', tier: 1, accountStatus: 'ACTIVE'),
               isEmailSession: false,
               onSignIn: (_, _) async => throw const StaffSignInFailed('Wrong email or password.'),
-              onSignOut: () async {},
             ),
           ),
         ),
@@ -115,5 +108,40 @@ void main() {
     await tester.pump();
     expect(find.text('Wrong email or password.'), findsOneWidget);
     expect(tester.widget<FeedbackMessage>(find.byType(FeedbackMessage)).tone, FeedbackTone.error);
+  });
+
+  testWidgets('a staff sign-in from the Settings sheet closes the sheet', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => SingleChildScrollView(
+                  child: StaffSignInSection(
+                    profile: _scout,
+                    isEmailSession: false,
+                    onSignIn: (_, _) async => _admin,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in as staff'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Staff email'), 'crew@example.com');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
+    await tester.tap(find.text('Sign in as staff'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in as staff'), findsNothing);
   });
 }

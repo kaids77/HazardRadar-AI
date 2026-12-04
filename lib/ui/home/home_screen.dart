@@ -78,11 +78,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// open queue tickets, quarantined reports, and flagged users.
   StreamSubscription<List<Incident>>? _dispatchQueueSub;
   StreamSubscription<List<Incident>>? _quarantineSub;
-  StreamSubscription<List<UserProfile>>? _adminUsersSub;
   int _dispatchQueueCount = 0;
   int _dispatchUrgentCount = 0;
+
+  /// Transparency entries not opened yet, reported by My Reports' Transparency sub-tab.
+  int _transparencyNewCount = 0;
   int _quarantineCount = 0;
-  int _flaggedUsersCount = 0;
 
   /// True while the name dialog is open, so two triggers never stack two dialogs.
   bool _askingName = false;
@@ -116,19 +117,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _dispatchQueueSub = null;
     _quarantineSub?.cancel();
     _quarantineSub = null;
-    _adminUsersSub?.cancel();
-    _adminUsersSub = null;
   }
 
   void _watchStaffStreams(UserProfile profile) {
     if (!profile.isStaff) {
       _stopStaffWatchers();
-      if (_dispatchQueueCount != 0 || _dispatchUrgentCount != 0 || _quarantineCount != 0 || _flaggedUsersCount != 0) {
+      if (_dispatchQueueCount != 0 || _dispatchUrgentCount != 0 || _quarantineCount != 0) {
         setState(() {
           _dispatchQueueCount = 0;
           _dispatchUrgentCount = 0;
           _quarantineCount = 0;
-          _flaggedUsersCount = 0;
         });
       }
       return;
@@ -161,23 +159,6 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         onError: (_) {},
       );
-    }
-    final userAdmin = _s.userAdmin;
-    if (profile.isAdmin && userAdmin != null && _adminUsersSub == null) {
-      _adminUsersSub = userAdmin.watchUsers().listen(
-        (users) {
-          if (!mounted) return;
-          final flagged = TabBadgeTracker.flaggedUsersCount(users);
-          if (flagged != _flaggedUsersCount) {
-            setState(() => _flaggedUsersCount = flagged);
-          }
-        },
-        onError: (_) {},
-      );
-    } else if (!profile.isAdmin && _adminUsersSub != null) {
-      _adminUsersSub?.cancel();
-      _adminUsersSub = null;
-      _flaggedUsersCount = 0;
     }
   }
 
@@ -269,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _myReportsBadgeFor(UserProfile profile) {
     final badgeReminder =
         (profile.tier >= UserProfile.tierSentinel && profile.focusBadge == null) ? 1 : 0;
-    return _updatedReportIds.length + badgeReminder;
+    return _updatedReportIds.length + badgeReminder + _transparencyNewCount;
   }
 
   void _watchProfile(UserProfile profile) {
@@ -317,7 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _watchMyReports(profile);
     _watchStaffStreams(profile);
     unawaited(_syncAvatar(profile));
-    if (_needsLegalConsent(profile) || _needsName(profile)) {
+    final legalOnlyLocal = _s.session.hasAccount && profile.legalAcceptedAt == null;
+    if (_needsLegalConsent(profile) || legalOnlyLocal || _needsName(profile)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_runPostSignInGates(profile));
       });
@@ -333,20 +315,38 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Accounts accept the agreements once. The acceptance is saved on the account in
+  /// Firestore (any device) and on this device (works offline and for accounts that
+  /// accepted before it was saved online).
   bool _needsLegalConsent(UserProfile profile) =>
-      _s.session.hasAccount && !_s.settings.hasAcceptedLegal(profile.uid);
+      _s.session.hasAccount && profile.legalAcceptedAt == null && !_s.settings.hasAcceptedLegal(profile.uid);
 
   Future<void> _ensureLegalConsent(UserProfile profile) async {
-    if (_askingLegal || !_needsLegalConsent(profile) || !mounted) return;
+    if (!_s.session.hasAccount || !mounted) return;
+    if (profile.legalAcceptedAt == null && _s.settings.hasAcceptedLegal(profile.uid)) {
+      // Accepted on this device before it was saved online: save it to the account now.
+      unawaited(_saveLegalOnline(profile.uid));
+      return;
+    }
+    if (_askingLegal || !_needsLegalConsent(profile)) return;
     _askingLegal = true;
     try {
       final accepted = await askLegalConsent(context);
       if (accepted && mounted) {
         await _s.settings.acceptLegal(profile.uid);
+        await _saveLegalOnline(profile.uid);
       }
     } finally {
       _askingLegal = false;
     }
+  }
+
+  /// Saves the acceptance on the account. A failure (offline) is retried at the next
+  /// sign-in, because this device still remembers the acceptance.
+  Future<void> _saveLegalOnline(String uid) async {
+    try {
+      await _s.session.profiles.acceptLegal(uid);
+    } catch (_) {}
   }
 
   void _retry() {
@@ -626,6 +626,9 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
         transparency: _s.transparency,
+        onTransparencyNewCount: (count) {
+          if (count != _transparencyNewCount && mounted) setState(() => _transparencyNewCount = count);
+        },
       ),
       if (showDispatch)
         DispatchScreen(
@@ -636,15 +639,9 @@ class _HomeScreenState extends State<HomeScreen> {
           avatars: _s.avatars,
           queueCount: _dispatchQueueCount,
           queueUrgent: _dispatchUrgentCount > 0,
-          tabCounts: {
-            'Quarantine': _quarantineCount,
-            'Users': _flaggedUsersCount,
-            'Analytics': _dispatchUrgentCount,
-          },
-          urgentTabs: {
-            if (_quarantineCount > 0) 'Quarantine',
-            if (_dispatchUrgentCount > 0) 'Analytics',
-          },
+          // Only Queue and Quarantine carry badges: they list work to act on.
+          tabCounts: {'Quarantine': _quarantineCount},
+          urgentTabs: {if (_quarantineCount > 0) 'Quarantine'},
           staffTabs: [
             if (_s.moderation case final moderation?)
               (
@@ -690,13 +687,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   await staffAuth.setPassword(password);
                   if (mounted) setState(() {});
                 },
-                onSignOut: _signOutStaff,
               ),
+        onSignOut: staffAuth == null ? null : _signOutStaff,
       ),
     ];
     final tab = _tab.clamp(0, pages.length - 1);
     final myReportsBadge = _myReportsBadgeFor(profile);
-    final dispatchBadge = _dispatchQueueCount + _quarantineCount + (profile.isAdmin ? _flaggedUsersCount : 0);
+    final dispatchBadge = _dispatchQueueCount + _quarantineCount;
     final dispatchUrgent = _dispatchUrgentCount > 0 || _quarantineCount > 0;
     final settingsBadge = TabBadgeTracker.settingsReminderCount(profile, hasAccount: hasAccount);
     final settingsUrgent = profile.accountStatus != UserProfile.accountActive;

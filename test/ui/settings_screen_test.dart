@@ -9,7 +9,13 @@ import 'package:hazardradarai/ui/settings/settings_screen.dart';
 
 const _scout = UserProfile(uid: 'u', role: 'CITIZEN', tier: 2, accountStatus: 'ACTIVE', displayName: 'Charlie M');
 
-Future<AppSettings> _pump(WidgetTester tester, {ThemeData? theme, ValueChanged<bool>? onCreditName}) async {
+Future<AppSettings> _pump(
+  WidgetTester tester, {
+  ThemeData? theme,
+  ValueChanged<bool>? onCreditName,
+  Future<void> Function()? onSignOut,
+  bool hasAccount = true,
+}) async {
   final settings = AppSettings(MemorySettingsStore());
   await tester.pumpWidget(
     MaterialApp(
@@ -19,18 +25,28 @@ Future<AppSettings> _pump(WidgetTester tester, {ThemeData? theme, ValueChanged<b
           profile: _scout,
           settings: settings,
           name: 'Charlie M',
-          hasAccount: true,
+          hasAccount: hasAccount,
           onAccount: () {},
           onEditName: () {},
           onChangePhoto: () {},
           onCreditName: onCreditName,
           staffSection: const Text('Staff section'),
+          onSignOut: onSignOut,
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return settings;
+}
+
+/// Scrolls the staff row into view and taps it, which opens the staff sheet.
+Future<void> _openStaff(WidgetTester tester) async {
+  final row = find.text('City staff sign-in');
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -78,8 +94,10 @@ void main() {
     expect(find.text('Feedback'), findsOneWidget);
     expect(find.text('About Us'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('Staff section'), 200);
+    await tester.scrollUntilVisible(find.text('City staff sign-in'), 200);
     expect(find.text('STAFF'), findsOneWidget);
+    await _openStaff(tester);
+    expect(find.text('Staff section'), findsOneWidget);
   });
 
   testWidgets('toggling the Theme switch saves dark and light mode', (tester) async {
@@ -157,5 +175,34 @@ void main() {
 
     expect(find.byKey(const ValueKey('settings-account-badge')), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('the staff form opens in a sheet from the staff row', (tester) async {
+    await _pump(tester);
+    await tester.scrollUntilVisible(find.text('City staff sign-in'), 200);
+    expect(find.text('Staff section'), findsNothing);
+
+    await _openStaff(tester);
+    expect(find.text('Staff section'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('Staff section'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Staff section'), findsNothing);
+  });
+
+  testWidgets('Sign out sits at the bottom of Settings for accounts only', (tester) async {
+    var signedOut = false;
+    await _pump(tester, onSignOut: () async => signedOut = true);
+    final button = find.byKey(const ValueKey('settings-sign-out'));
+    await tester.scrollUntilVisible(button, 200);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pump();
+    expect(signedOut, isTrue);
+
+    await _pump(tester, onSignOut: () async {}, hasAccount: false);
+    expect(find.byKey(const ValueKey('settings-sign-out'), skipOffstage: false), findsNothing);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:hazardradarai/models/user_profile.dart';
@@ -49,5 +50,13 @@ void main() {
     expect(fallback.tier, 1);
     expect(fallback.role, 'CITIZEN');
     expect(fallback.accountStatus, 'ACTIVE');
+  });
+
+  test('legalAcceptedAt is read from Firestore, null when missing, and kept by copyWith', () {
+    final at = DateTime.utc(2026, 12, 4, 8);
+    final accepted = UserProfile.fromFirestore('u1', {'legalAcceptedAt': Timestamp.fromDate(at)});
+    expect(accepted.legalAcceptedAt!.isAtSameMomentAs(at), isTrue);
+    expect(accepted.copyWith(tier: 2).legalAcceptedAt, accepted.legalAcceptedAt);
+    expect(UserProfile.fromFirestore('u2', const {}).legalAcceptedAt, isNull);
   });
 }

@@ -45,6 +45,7 @@ dependencies:
   flutter_image_compress: ^2.5.1
   google_sign_in: ^7.2.0
   shared_preferences: ^2.5.5
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

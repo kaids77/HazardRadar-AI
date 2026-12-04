@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../theme/app_theme.dart';
 import '../common/app_logo.dart';
@@ -12,7 +14,6 @@ Future<void> showPrivacyPolicySheet(BuildContext context) => _showDocSheet(
       context,
       icon: Icons.shield_outlined,
       title: 'Privacy Policy',
-      updated: 'Effective November 2026',
       sections: const [
         _DocSection(
           heading: 'Location data',
@@ -45,7 +46,6 @@ Future<void> showTermsOfServiceSheet(BuildContext context) => _showDocSheet(
       context,
       icon: Icons.description_outlined,
       title: 'Terms of Service',
-      updated: 'Effective November 2026',
       sections: const [
         _DocSection(
           heading: '1. Community safety tool',
@@ -88,8 +88,9 @@ Future<void> showCommunityGuidelinesSheet(BuildContext context) => _showDocSheet
         ),
         _DocSection(
           heading: 'Community voting',
-          body: 'Confirming a real hazard adds trust; reports reaching +3 net votes are marked Verified. '
-              'Reports downvoted to -3 net votes are moved to Quarantine for moderator review.',
+          body: 'Each vote adds points: 1 from a Level 2 Civic Scout, 2 from a Level 3 Sentinel or city staff. '
+              'Reports reaching +3 points are marked Verified. Reports voted down to -3 points are moved to '
+              'Quarantine for moderator review.',
         ),
         _DocSection(
           heading: 'Respectful evidence',
@@ -160,82 +161,268 @@ Future<void> showAboutUsSheet(BuildContext context) => showModalBottomSheet<void
       },
     );
 
-/// Displays a clean Feedback sheet with a one-tap copy of diagnostic info for bug reports.
+/// Where Send Feedback delivers notes. The app never sends mail itself: Submit opens the
+/// user's own email app with a filled-in draft addressed here.
+const feedbackEmail = 'charliemangyao@gmail.com';
+
+/// The choices shown in Send Feedback, in display order.
+const feedbackTopics = [
+  'I found a bug or a crash.',
+  'A hazard, map, or route looks wrong.',
+  "I can't figure out how to do something.",
+  'I have an idea to make commuting safer.',
+  'I love it!',
+];
+
+const _feedbackSubject = 'HazardRadar AI feedback';
+
+String _enc(String s) => Uri.encodeComponent(s);
+
+/// Builds the mailto: link for a feedback draft (used on phones, where it opens Gmail or
+/// another mail app). Spaces are encoded as %20 (not +), so the draft reads as written.
+Uri buildFeedbackMailto({required List<String> topics, required String note, required String appInfo}) =>
+    Uri.parse('mailto:$feedbackEmail?subject=${_enc(_feedbackSubject)}'
+        '&body=${_enc(buildFeedbackBody(topics: topics, note: note, appInfo: appInfo))}');
+
+/// Builds a Gmail compose link for the same draft. Used in the browser, where a mailto:
+/// link silently does nothing on computers that have no default email app.
+Uri buildFeedbackGmailUrl({required List<String> topics, required String note, required String appInfo}) =>
+    Uri.parse('https://mail.google.com/mail/?view=cm&fs=1&to=${_enc(feedbackEmail)}'
+        '&su=${_enc(_feedbackSubject)}'
+        '&body=${_enc(buildFeedbackBody(topics: topics, note: note, appInfo: appInfo))}');
+
+/// The plain-text body of a feedback draft: ticked topics, the note, then the app info.
+String buildFeedbackBody({required List<String> topics, required String note, required String appInfo}) {
+  final body = StringBuffer();
+  if (topics.isNotEmpty) {
+    body.writeln('How I feel about HazardRadar AI:');
+    for (final topic in topics) {
+      body.writeln('- $topic');
+    }
+    body.writeln();
+  }
+  if (note.trim().isNotEmpty) {
+    body
+      ..writeln(note.trim())
+      ..writeln();
+  }
+  body.write('($appInfo)');
+  return body.toString();
+}
+
+/// Displays the Send Feedback form: topic checkboxes and a note, sent through the user's
+/// email app to [feedbackEmail].
 Future<void> showFeedbackSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (context) {
-        final textTheme = Theme.of(context).textTheme;
-        final palette = context.palette;
-        final themeLabel = Theme.of(context).brightness == Brightness.dark ? 'Dark' : 'Light';
-        final info = 'HazardRadar AI v1.0.0 · Theme: $themeLabel';
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SheetHandle(color: palette.ink),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Icon(Icons.chat_bubble_outline, color: palette.ink),
-                    const SizedBox(width: 10),
-                    Text(
+      builder: (context) => const _FeedbackForm(),
+    );
+
+class _FeedbackForm extends StatefulWidget {
+  const _FeedbackForm();
+
+  @override
+  State<_FeedbackForm> createState() => _FeedbackFormState();
+}
+
+class _FeedbackFormState extends State<_FeedbackForm> {
+  final _selected = <String>{};
+  final _note = TextEditingController();
+  bool _opening = false;
+
+  /// Set when no email app or browser tab could be opened. Shown inside the sheet,
+  /// because a snackbar would appear behind it.
+  String? _failedBody;
+
+  bool get _canSubmit => !_opening && (_selected.isNotEmpty || _note.text.trim().isNotEmpty);
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final themeLabel = Theme.of(context).brightness == Brightness.dark ? 'Dark' : 'Light';
+    final topics = [for (final t in feedbackTopics) if (_selected.contains(t)) t];
+    final appInfo = 'HazardRadar AI v1.0.0 · Theme: $themeLabel';
+    // Browser: open Gmail in a new tab. Phone: mailto: opens the user's mail app.
+    final uri = kIsWeb
+        ? buildFeedbackGmailUrl(topics: topics, note: _note.text, appInfo: appInfo)
+        : buildFeedbackMailto(topics: topics, note: _note.text, appInfo: appInfo);
+    setState(() {
+      _opening = true;
+      _failedBody = null;
+    });
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank');
+    } catch (_) {
+      opened = false;
+    }
+    if (!mounted) return;
+    if (opened) {
+      Navigator.of(context).pop();
+      showSuccess(context, 'Your email draft is open. Press Send there to share your feedback.');
+    } else {
+      setState(() {
+        _opening = false;
+        _failedBody = buildFeedbackBody(topics: topics, note: _note.text, appInfo: appInfo);
+      });
+    }
+  }
+
+  void _copy(String text, String what) {
+    unawaited(Clipboard.setData(ClipboardData(text: text)).catchError((Object _) {}));
+    showSuccess(context, '$what copied.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final palette = context.palette;
+    return SafeArea(
+      child: Padding(
+        // Lift the form above the keyboard while the note field is focused.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SheetHandle(color: palette.ink),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Icon(Icons.chat_bubble_outline, color: palette.ink),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
                       'Send Feedback',
                       style: TextStyle(fontFamily: 'DMSerifDisplay', fontSize: 22, color: palette.ink),
                     ),
-                  ],
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "We'd love to hear from you. How are you feeling about HazardRadar AI?",
+                style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              for (final topic in feedbackTopics)
+                CheckboxListTile(
+                  key: ValueKey('feedback-topic-$topic'),
+                  value: _selected.contains(topic),
+                  onChanged: (on) => setState(() => on == true ? _selected.add(topic) : _selected.remove(topic)),
+                  title: Text(topic, style: textTheme.bodyMedium),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  'Spotted a bug, map issue, or have a suggestion to make commuting safer? '
-                  'Share your note with the HazardRadar AI team and include your app version below.',
-                  style: textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              Text(
+                "Anything else you'd like to share?",
+                style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('feedback-note'),
+                controller: _note,
+                minLines: 3,
+                maxLines: 6,
+                maxLength: 1000,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(hintText: 'I have feedback on…'),
+              ),
+              Text(
+                kIsWeb
+                    ? 'Submit opens Gmail in a new tab with this note addressed to the HazardRadar AI team. '
+                        'Nothing is sent until you press Send there.'
+                    : 'Submit opens your email app with this note addressed to the HazardRadar AI team. '
+                        'Nothing is sent until you press Send there.',
+                style: textTheme.bodySmall,
+              ),
+              if (_failedBody != null) ...[
+                const SizedBox(height: 12),
                 Container(
+                  key: const ValueKey('feedback-failed'),
                   width: double.infinity,
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: palette.ink.withValues(alpha: 0.06),
+                    color: AppColors.error.withValues(alpha: 0.12),
                     borderRadius: AppTheme.radiusSm,
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Text(info, style: textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.copy_outlined, size: 18),
-                      label: const Text('Copy app info'),
-                      onPressed: () {
-                        unawaited(Clipboard.setData(ClipboardData(text: info)).catchError((Object _) {}));
-                        Navigator.of(context).pop();
-                        showSuccess(context, 'App info copied for feedback.');
-                      },
-                    ),
-                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Couldn't open an email app. Copy the message and send it to $feedbackEmail "
+                        'from any email account.',
+                        style: textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.alternate_email, size: 16),
+                            label: const Text('Copy email'),
+                            onPressed: () => _copy(feedbackEmail, 'Email address'),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.copy_outlined, size: 16),
+                            label: const Text('Copy message'),
+                            onPressed: () => _copy(_failedBody!, 'Message'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => showPrivacyPolicySheet(context),
+                    child: const Text('Privacy Policy'),
+                  ),
+                  const Spacer(),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    key: const ValueKey('feedback-submit'),
+                    icon: const Icon(Icons.mail_outline, size: 18),
+                    label: const Text('Submit'),
+                    onPressed: _canSubmit ? _submit : null,
+                  ),
+                ],
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
+  }
+}
 
 Future<void> _showDocSheet(
   BuildContext context, {
   required IconData icon,
   required String title,
-  required String updated,
+  String? updated,
   required List<_DocSection> sections,
 }) =>
     showModalBottomSheet<void>(
@@ -268,7 +455,7 @@ Future<void> _showDocSheet(
                             title,
                             style: TextStyle(fontFamily: 'DMSerifDisplay', fontSize: 22, color: palette.ink),
                           ),
-                          Text(updated, style: textTheme.bodySmall),
+                          if (updated != null) Text(updated, style: textTheme.bodySmall),
                         ],
                       ),
                     ),

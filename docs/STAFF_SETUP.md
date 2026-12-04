@@ -19,20 +19,22 @@ profile in `users/{uid}`, and `firestore.rules` enforces it.
 
 ### Option A: Google account
 1. On a phone or in Chrome, open the app and sign in with Google (Settings > **Sign in with Google**,
-   or tap the name at the top right).
-2. Enter your name when the app asks. This creates the profile.
+   or tap the avatar at the top right).
+2. Accept the Privacy Policy, Terms of Use, and Community Guidelines in the "Before you continue" box,
+   then enter your name when the app asks. This creates the profile.
 
 ### Option B: city-issued email account
 1. In **Authentication**, open the **Users** tab and click **Add user**.
 2. Enter the staff email and a strong password, then click **Add user**.
-3. In the app, go to **Settings > City staff**, and sign in with that email and password.
-   This creates the user's profile as Level 1.
+3. In the app, go to **Settings > City staff** (the STAFF card at the bottom), and sign in with that email and password (the eye icon
+   shows or hides the password). This creates the user's profile as Level 1.
 
 ## 3. Give the account its role
 The first admin must be set in the console. After that, admins change roles inside the app
 (**Dispatch > Users**, tap the person, then **Role**).
 
-1. Copy the user's **User UID** from **Authentication > Users**.
+1. Copy the user's **User UID** from **Authentication > Users**. Treat UIDs as private: don't paste them
+   into documentation, chats, or screenshots you share.
 2. Go to **Build > Firestore Database > Data**, open the `users` collection, and open the document with that UID.
 3. Edit these fields (type: string for role, number for tier):
    - Dispatcher: `role` = `DISPATCHER`, `tier` = `4`
@@ -56,8 +58,24 @@ the staff form accepts the Gmail address and that password. The button then read
   ACTIVE -> IN_PROGRESS -> RESOLVED (resolving needs a note and gives the reporter +10 points),
   and restore quarantined reports.
 - **Admin (Level 5):** everything a dispatcher can do, plus user management (role, account status,
-  and the emergency no-daily-limit switch), permanent purge of quarantined reports, and analytics.
-  Admins cannot change their own account.
+  and the emergency no-daily-limit switch), permanent purge of quarantined reports, and analytics
+  (including the photo storage meter). Admins cannot change their own account.
+
+## Working in the Dispatch tab
+- **Counts:** the Dispatch tab and its sub-tabs show live count pills: open tickets (Queue),
+  quarantined reports (Quarantine), Warned, Suspended, or Banned users (Users, admins), and alerts
+  (Analytics, admins). They update by themselves; no need to pull down.
+- **Queue:** a banner names how many High-risk tickets are still waiting for a crew to start work.
+  Search by HZD id, category, crew, or summary, and narrow with the risk and status chips. Long lists
+  are paged.
+- **Quick picks:** the crew and resolve boxes offer one-tap choices ("DPWH Patch Crew", "City
+  Engineering Team", "DRRMO Response Unit"; "Patched by City Engineering Team", "Cleared obstruction
+  and reopened lane", "Electrical line secured by utility crew"). You can still edit the text. Using the
+  same crew names keeps the public transparency log consistent.
+- **Quarantine:** each card shows a photo preview, risk and category, the vote total, the note, and
+  who reported it, so you can decide without opening the report.
+- **Users (admins):** filter by **All**, **Staff**, **Warned**, or **Suspended / Banned**. Restricted
+  accounts carry a coloured badge (amber Warned, red Suspended or Banned).
 
 ## Moderation guideline (warn, suspend, ban)
 Staff see who filed each report: the Queue and Quarantine cards show "Reported by [name] · [level]",
@@ -81,7 +99,7 @@ removes it from the count.
 
 **Privacy:** reporter names stay inside the staff tools. The public Report transparency list never
 names anyone on quarantined, restored, or removed reports. A name appears only on a resolved report,
-and only when that reporter turned on **Settings > Show my name on my resolved reports**.
+and only when that reporter turned on **Settings > GENERAL > Show my name on my resolved reports**.
 
 ## If something goes wrong
 | Problem | Fix |

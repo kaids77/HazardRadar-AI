@@ -21,6 +21,7 @@ class UserProfile {
     this.creditName = false,
     this.displayName,
     this.focusBadge,
+    this.legalAcceptedAt,
   });
 
   static const String roleCitizen = 'CITIZEN';
@@ -63,6 +64,11 @@ class UserProfile {
   final bool creditName;
   final String? displayName;
   final String? focusBadge;
+
+  /// When this account accepted the Privacy Policy, Terms of Service, and Community
+  /// Guidelines. Null until accepted. Saved on the account, so it is asked only once
+  /// on any device.
+  final DateTime? legalAcceptedAt;
 
   bool get isStaff => role == roleDispatcher || role == roleAdmin;
   bool get isAdmin => role == roleAdmin;
@@ -111,6 +117,7 @@ class UserProfile {
       creditName: creditName,
       displayName: displayName,
       focusBadge: focusBadge,
+      legalAcceptedAt: legalAcceptedAt,
     );
   }
 
@@ -131,6 +138,7 @@ class UserProfile {
       creditName: data['creditName'] == true,
       displayName: data['displayName'] is String ? data['displayName'] as String : null,
       focusBadge: data['focusBadge'] is String ? data['focusBadge'] as String : null,
+      legalAcceptedAt: _date(data['legalAcceptedAt']),
     );
   }
 

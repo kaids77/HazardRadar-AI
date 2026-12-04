@@ -10,7 +10,7 @@ void main() {
         home: Scaffold(body: Center(child: child)),
       );
 
-  testWidgets('FlatBadge.tinted renders borderless soft chromatic fill in light mode', (tester) async {
+  testWidgets('FlatBadge.tinted renders a solid fill with readable text in light mode', (tester) async {
     await tester.pumpWidget(
       wrap(const FlatBadge.tinted(label: 'High risk', color: AppColors.riskHigh)),
     );
@@ -23,11 +23,11 @@ void main() {
     final text = tester.widget<Text>(find.text('High risk'));
 
     expect(decoration.border, isNull);
-    expect(decoration.color, AppColors.riskHigh.withValues(alpha: 0.12));
-    expect(text.style?.color, AppColors.riskHigh);
+    expect(decoration.color, AppColors.riskHigh);
+    expect(text.style?.color, AppColors.onError);
   });
 
-  testWidgets('FlatBadge.tinted uses softer opacity for neutral ink in light mode', (tester) async {
+  testWidgets('FlatBadge.tinted fills neutral ink solid with off-white text', (tester) async {
     await tester.pumpWidget(
       wrap(const FlatBadge.tinted(label: 'Quarantined', color: AppColors.ink)),
     );
@@ -40,11 +40,11 @@ void main() {
     final text = tester.widget<Text>(find.text('Quarantined'));
 
     expect(decoration.border, isNull);
-    expect(decoration.color, AppColors.ink.withValues(alpha: 0.085));
-    expect(text.style?.color, AppColors.ink);
+    expect(decoration.color, AppColors.ink);
+    expect(text.style?.color, AppColors.cream);
   });
 
-  testWidgets('FlatBadge.tinted lifts chromatic accents and stays borderless in dark mode', (tester) async {
+  testWidgets('FlatBadge.tinted stays solid and borderless in dark mode', (tester) async {
     await tester.pumpWidget(
       wrap(
         const FlatBadge.tinted(label: 'In progress', color: AppColors.inProgress),
@@ -60,9 +60,13 @@ void main() {
     final text = tester.widget<Text>(find.text('In progress'));
 
     expect(decoration.border, isNull);
-    expect(text.style?.color, isNotNull);
-    expect(text.style!.color!.computeLuminance(), greaterThan(AppColors.inProgress.computeLuminance()));
-    expect(decoration.color?.a, closeTo(0.18, 0.01));
+    expect(decoration.color, AppColors.inProgress);
+    expect(text.style?.color, AppColors.cream);
+  });
+
+  test('medium risk amber gets black text, low risk green gets off-white', () {
+    expect(FlatBadge.readableOn(AppColors.riskMedium), AppColors.onError);
+    expect(FlatBadge.readableOn(AppColors.riskLow), AppColors.cream);
   });
 
   testWidgets('FlatBadge default constructor renders without a border', (tester) async {

@@ -73,6 +73,9 @@ class _ProfileRepo implements ProfileRepository {
   Future<void> setCreditName(String uid, bool value) async {}
 
   @override
+  Future<void> acceptLegal(String uid) async {}
+
+  @override
   Stream<UserProfile> watchProfile(String uid) => const Stream.empty();
 }
 
@@ -402,7 +405,7 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-my-reports')), matching: find.text('2')), findsOneWidget);
   });
 
-  testWidgets('Dispatch tab shows total actionable count (queue + quarantine + flagged users) for an admin',
+  testWidgets('Dispatch tab counts queue + quarantine for an admin, not flagged users',
       (tester) async {
     final session = SessionService(
       auth: _OkAuth(),
@@ -441,7 +444,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // 1 open queue ticket + 1 quarantined report + 1 warned user = 3 actionable items on Dispatch tab.
-    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-dispatch')), matching: find.text('3')), findsOneWidget);
+    // 1 open queue ticket + 1 quarantined report = 2. The warned user no longer adds a badge.
+    expect(find.descendant(of: find.byKey(const ValueKey('nav-badge-dispatch')), matching: find.text('2')), findsOneWidget);
   });
 }

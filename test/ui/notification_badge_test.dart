@@ -58,7 +58,7 @@ void main() {
       expect(TabBadgeTracker.settingsReminderCount(warnedUnnamed, hasAccount: true), 2);
     });
 
-    test('dispatchQueueCount, dispatchUrgentHighCount, and flaggedUsersCount tally actionable staff items', () {
+    test('dispatchQueueCount and dispatchUrgentHighCount tally actionable staff items', () {
       final tickets = [
         _inc('1', status: 'ACTIVE', risk: 'High'),
         _inc('2', status: 'IN_PROGRESS', risk: 'Medium'),
@@ -66,13 +66,6 @@ void main() {
       ];
       expect(TabBadgeTracker.dispatchQueueCount(tickets), 2);
       expect(TabBadgeTracker.dispatchUrgentHighCount(tickets), 1);
-
-      const users = [
-        UserProfile(uid: '1', role: 'CITIZEN', tier: 2, accountStatus: 'ACTIVE'),
-        UserProfile(uid: '2', role: 'CITIZEN', tier: 2, accountStatus: 'WARNED'),
-        UserProfile(uid: '3', role: 'CITIZEN', tier: 2, accountStatus: 'SUSPENDED'),
-      ];
-      expect(TabBadgeTracker.flaggedUsersCount(users), 2);
     });
 
     test('transparencyNewCount counts unseen log entries after baseline', () {

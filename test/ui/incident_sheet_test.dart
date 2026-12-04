@@ -151,7 +151,7 @@ void main() {
     expect(find.text('Visual evidence unavailable'), findsOneWidget);
     expect(find.text('"Wire is sparking on the pole."'), findsOneWidget);
     expect(find.text('Reported by a Civic Scout'), findsOneWidget);
-    expect(find.textContaining('+3 net · Verified by the community'), findsOneWidget);
+    expect(find.textContaining('+3 points · Verified by the community'), findsOneWidget);
     expect(find.textContaining('HZD-INC-1 · Active'), findsOneWidget);
   });
 
@@ -303,7 +303,7 @@ void main() {
     expect(find.text(VoteOutcomes.message(VoteOutcome.verified)), findsOneWidget);
     expect(tester.widget<FeedbackMessage>(find.byType(FeedbackMessage)).tone, FeedbackTone.success);
     expect(find.text('Verified hazard'), findsOneWidget);
-    expect(find.textContaining('+3 net · Verified by the community'), findsOneWidget);
+    expect(find.textContaining('+3 points · Verified by the community'), findsOneWidget);
   });
 
   testWidgets('the vote that reaches -3 explains the quarantine and locks the sheet', (tester) async {
