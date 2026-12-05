@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildChatMessages, MAX_HISTORY_TURNS, parseChatResult, validateChatRequest } from '../src/chat.js';
+import { buildChatMessages, MAX_HISTORY_TURNS, MAX_PLACE_LENGTH, parseChatResult, validateChatRequest } from '../src/chat.js';
 
 test('accepts up to six history turns and an allowed mode', () => {
   const history = [
@@ -110,4 +110,57 @@ test('openFeedback actions are kept; unknown ones are dropped', () => {
     [],
   );
   assert.deepEqual(result.actions, [{ type: 'openFeedback' }]);
+});
+
+test('incidents keep verified and bounded netVotes', () => {
+  const { incidents } = validateChatRequest({
+    message: 'What was verified last?',
+    incidents: [
+      { id: 'a', verified: true, netVotes: 4 },
+      { id: 'b', verified: 'yes', netVotes: 1e9 },
+    ],
+  });
+  assert.equal(incidents[0].verified, true);
+  assert.equal(incidents[0].netVotes, 4);
+  assert.equal(incidents[1].verified, false);
+  assert.equal(incidents[1].netVotes, 0);
+});
+
+test('status.latest keeps the newest verified, resolved, and quarantined reports', () => {
+  const { status } = validateChatRequest({
+    message: 'What is the latest fake report?',
+    status: {
+      counts: {},
+      latest: {
+        verified: { reference: 'HZD-AAAAAA', category: 'Pothole', riskLevel: 'High', netVotes: 3, reportedAt: '5 Dec 2026 09:00 PHT', extra: 'x' },
+        resolved: { reference: 'HZD-BBBBBB', category: 'Flooding', kind: 'RESOLVED', crew: 'City crew', at: '5 Dec 2026 10:00 PHT' },
+        quarantined: { reference: 'HZD-CCCCCC', category: 'Other', kind: 'QUARANTINED', reason: 'COMMUNITY_VOTES' },
+      },
+    },
+  });
+  assert.equal(status.latest.verified.reference, 'HZD-AAAAAA');
+  assert.equal(status.latest.verified.extra, undefined);
+  assert.equal(status.latest.resolved.crew, 'City crew');
+  assert.equal(status.latest.quarantined.reason, 'COMMUNITY_VOTES');
+  assert.throws(() => validateChatRequest({ message: 'x', status: { latest: { resolved: { kind: 'NOPE' } } } }));
+});
+
+test('findPlace actions keep only a clipped place name', () => {
+  const raw = JSON.stringify({
+    reply: 'Checking Cebu City for you.',
+    actions: [
+      { type: 'findPlace', place: ` ${'x'.repeat(200)} `, extra: 'drop me' },
+      { type: 'findPlace', place: '   ' },
+      { type: 'findPlace' },
+    ],
+  });
+  const { actions } = parseChatResult(raw, []);
+  assert.deepEqual(actions, [{ type: 'findPlace', place: 'x'.repeat(MAX_PLACE_LENGTH) }]);
+});
+
+test('the prompt explains latest reports and place questions', () => {
+  const [system] = buildChatMessages({ message: 'hi', incidents: [] });
+  assert.match(system.content, /"latest"/);
+  assert.match(system.content, /findPlace/);
+  assert.match(system.content, /from <place>/);
 });

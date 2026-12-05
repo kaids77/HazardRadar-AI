@@ -16,6 +16,7 @@ import '../../services/session_service.dart';
 import '../../services/transparency_repository.dart';
 import '../../services/user_admin_repository.dart';
 import '../../services/vote_repository.dart';
+import '../../services/place_search.dart';
 
 /// Everything the home screen needs, wired once in main.dart. Tests pass fakes.
 class HomeServices {
@@ -39,7 +40,11 @@ class HomeServices {
     this.avatarPicker,
     this.transparency,
     this.transparencySync,
+    this.places,
   });
+
+  /// Finds places named to Radar AI. Null turns place questions off.
+  final PlaceSearch? places;
 
   final SessionService session;
   final IncidentRepository incidents;

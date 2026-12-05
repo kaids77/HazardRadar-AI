@@ -70,8 +70,9 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   pin clustering and tile loading are tuned so panning stays smooth. A **Recenter on me** button
   replaces the old zoom buttons; pinch or scroll to zoom.
 * **Search That Moves the Map:** search by HZD id, category, risk ("high risk"), status
-  ("in progress"), "verified", or any word of the AI summary, in any case or word order. Filter chips
-  show live counts. Both fly the camera to the matching pins. The search field has a clear button.
+  ("in progress"), "verified", or any word of the AI summary, in any case or word order. One filter
+  dropdown ("All 8") lists All, High risk and each category with live counts, sharing a row with
+  **Ask Radar AI**. Both fly the camera to the matching pins. The search field has a clear button.
 * **Proximity and New-Report Alerts:** a banner warns about a High-risk hazard within 100 m of you
   (once per hazard per session) and about new High-risk reports while you watch the map.
 * **Hazard Sheet:** a short summary that expands to the photo (tap for full screen with pinch zoom),
@@ -86,8 +87,13 @@ runs on free tiers: Firebase Spark, Groq, Cloudflare Workers, and OpenStreetMap.
   city-wide report statuses (active, in progress, resolved, quarantined) and the newest resolved or
   moderated reports with their crews, so it can answer "How many are in progress?" or "Which crew fixed
   HZD-…?". A "Report status" quick prompt asks exactly that. It corrects itself when told it is wrong,
-  answers thanks and small talk briefly, and offers a **Send feedback** button for comments about the app. Only incident id, HZD reference, category, risk,
-  status, summary, and report time are sent; reporter ids and notes stay on the phone. Map actions are accepted only for
+  answers thanks and small talk briefly, and offers a **Send feedback** button for comments about the app.
+  It names the newest verified, fixed (resolved), and fake (quarantined) reports from data rebuilt at every
+  question, and posts **Live update** notes in the chat when a report is filed, verified, started by a crew,
+  resolved, or hidden. Asking about a place ("hazards in Cebu City?") makes the app look the place up on
+  OpenStreetMap's Nominatim (only the place name is sent), move the map there, and ask again about the hazards
+  around it, with a **Show … on map** button. Only incident id, HZD reference, category, risk,
+  status, verified flag, net votes, summary, and report time are sent; reporter ids and notes stay on the phone. Map actions are accepted only for
   incidents the app sent. Tapping a mode chip asks right away, a status indicator shows while the AI
   works, and each reply has a copy button.
 * **Hazard-Avoiding Walking Route:** pick a destination within 10 km. The route keeps at least 30 m
@@ -384,8 +390,8 @@ Build a web release with `flutter build web --dart-define-from-file=dart_defines
 | What | Command | Count at `f573d32` |
 |---|---|---|
 | Static analysis | `flutter analyze` | 0 issues |
-| Flutter tests | `flutter test --no-pub` | 252 |
-| Proxy tests (Express and Worker) | `cd proxy; npm test` | 57 |
+| Flutter tests | `flutter test --no-pub` | 263 |
+| Proxy tests (Express and Worker) | `cd proxy; npm test` | 62 |
 | Firestore rules tests | `cd rules-test; npm install; npm run emulator:test` | 100 |
 
 - The rules tests start a local Firestore emulator on port 8085 (project `demo-hazardradar`) and never

@@ -123,7 +123,7 @@ void main() {
       expect(sent['message'], 'safe?');
       final incidents = sent['incidents'] as List;
       expect(incidents, hasLength(20));
-      expect((incidents.first as Map).keys.toSet(), {'id', 'reference', 'category', 'riskLevel', 'status', 'aiSummary'});
+      expect((incidents.first as Map).keys.toSet(), {'id', 'reference', 'category', 'riskLevel', 'status', 'verified', 'netVotes', 'aiSummary'});
       expect(jsonEncode(sent).contains('secret-uid'), isFalse);
       expect(sent.containsKey('status'), isFalse);
     });

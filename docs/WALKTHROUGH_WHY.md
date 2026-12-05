@@ -192,10 +192,10 @@ The **×** at the end of the field clears it.
 
 **The map moves to the matches** about 0.6 seconds after you stop typing (`_flyToMatches`). One match is centered at street zoom 17. Several matches are fitted on screen, with room left for the search box and the legend. No match shows a red "No matching hazards on the map." It does not query Firestore, so it can only find reports currently loaded.
 
-### 4.6 Filter chips
-**What you see:** All, High risk, Pothole, Electrical, Flooding, Obstruction, Lighting, Other, each with a count.
+### 4.6 Filter dropdown
+**What you see (since 5 Dec):** one button showing the chosen filter and its count ("All 8"). Tapping it opens a list: All, High risk, Pothole, Electrical, Flooding, Obstruction, Lighting, Other, each with a count and a tick on the chosen one. It sits on the left of the **Ask Radar AI** button. Before 5 Dec every filter was its own chip in a scrolling row, which took a whole row of a phone screen.
 
-**Why:** the number counts matching pins in the loaded list, regardless of what is in the search box. Selecting a chip and typing in search are combined (both must match). Tapping a chip also moves the map to the matching pins, the same way as search. "All" with an empty search leaves the map where it is.
+**Why:** the number counts matching pins in the loaded list, regardless of what is in the search box. Choosing a filter and typing in search are combined (both must match). Choosing a filter also moves the map to the matching pins, the same way as search. "All" with an empty search leaves the map where it is.
 
 ### 4.7 Legend, GPS chip, and buttons
 - **Legend:** static colour key.
@@ -203,7 +203,7 @@ The **×** at the end of the field clears it.
 - **Recenter on me (target icon):** glides to your last known position at zoom 16 right away, then to a fresh fix when it arrives. If there is no position or it is outside the Philippines it shows "Location is off."
 - **Safe walking route (route icon):** always shown, because the route can be planned without the proxy. See section 8.
 - **No zoom buttons:** the + and − buttons added on 26 Nov were removed again on 3 Dec; pinch (phone) or scroll (web) to zoom.
-- **Ask Radar AI** sits under the filter chips at the top (section 7).
+- **Ask Radar AI** sits on the right of the filter dropdown at the top (section 7).
 
 ### 4.8 Red-orange banner: "New high-risk report"
 **What you see:** a banner with the category and HZD number. Tap to fly to the pin and open its sheet, or tap the X.
@@ -256,8 +256,10 @@ Badges are borderless, softly tinted pills (`status_style.dart`).
 - "Visual evidence unavailable" means the photo document is missing, not valid Base64, or the download failed. Photos are stored in Firestore as Base64 text in `incidents/{id}/photo/main`, not in Firebase Storage.
 - **Tap the photo** ("View full-screen photo") to open it full screen. Pinch to zoom (`InteractiveViewer`), and close with the × ("Close photo"). The 150 KB photo is small, so details such as a crack's width are easier to judge zoomed in.
 
+**Report date (since 5 Dec):** right under the category title, next to the distance: "91 m away · Reported 23 Nov 2026 10:36 PHT" (Philippine time, UTC+8, with the year). It used to sit in the details line further down, where it was easy to miss.
+
 ### 5.6 Details block
-Coordinates (5 decimals), time in Philippine time (PHT, UTC+8), photo size in KB, "Reported by a [level]", the reporter's note in quotes, the recommended action (red-orange rule on the left), and the assigned crew once staff set one.
+Coordinates (5 decimals), photo size in KB, "Reported by a [level]", the reporter's note in quotes, the recommended action (red-orange rule on the left), and the assigned crew once staff set one.
 
 ### 5.7 Vote buttons: "Still here" and "Fixed or fake"
 **What happens when you tap, in order:**
@@ -352,29 +354,34 @@ Hidden on step 1. On other steps it goes back one step. The phone's system back 
 
 ## 7. Ask Radar AI (chat)
 
-**Where:** the "Ask Radar AI" button under the filter chips. Hidden when there is no proxy.
+**Where:** the "Ask Radar AI" button on the right of the filter dropdown. Hidden when there is no proxy.
 
 ### 7.1 What it sends
 Your question (max 500 characters), **20 hazards** (id, HZD reference, category, risk, status, summary, and the Philippine date and time it was reported), up to 6 earlier messages, the selected mode, and a **report status summary**. Reporter ids and notes never leave the phone.
 
 **Report status summary (since 21 Nov).** Active and in-progress counts come from the loaded map pins. Resolved and quarantined counts, and the 10 newest resolved or moderated reports (HZD id, category, what happened, reason, crew), come from the public transparency log. The proxy checks every number and label against fixed limits and adds a fixed explanation of each status to the prompt, so Radar AI can answer "How many are in progress?", "What was resolved recently?", "Which crew fixed HZD-…?" or "What does quarantined mean?". If the log cannot be read within 3 seconds, the question is still sent without it. The **Report status** quick prompt asks the counts in one tap.
 
-**Which 20 hazards (since 4 Dec):** the nearest ones, except that the 5 newest reports anywhere are always included, and so is any hazard whose HZD reference you typed. Without that, "What is the latest report?" or "What about HZD-…?" could not be answered when the hazard was far away. Dates carry the year so the AI never has to guess one.
+**Which 20 hazards (since 4 Dec):** the nearest ones, except that the 5 newest reports anywhere are always included, and so is any hazard whose HZD reference you typed. Without that, "What is the latest report?" or "What about HZD-…?" could not be answered when the hazard was far away. Dates carry the year so the AI never has to guess one. Since 5 Dec the 2 newest verified reports are always included too, and each incident carries "verified" and "netVotes".
+
+**Latest verified, fixed, and fake (since 5 Dec):** the status summary also carries a "latest" block: the newest verified report on the map, the newest resolved report, and the newest quarantined report. The map now watches the 30 newest transparency entries (was 10) so one busy kind never pushes the other out. Everything is rebuilt from the live Firestore streams at the moment of each question, so the answer is never older than the map. Before, the AI had no verified flag at all and only a mixed list of 10 log entries, so "latest verified" or "latest fake" was a guess.
+
+**Live updates (since 5 Dec):** while the app runs, the map compares each new snapshot with the last one and posts a **Live update** note in the chat for a new report, a report a crew started, a report that just became verified, and new resolved, quarantined, restored, or removed log entries. The first snapshot never posts (otherwise opening the app would flood the chat), and only the newest 5 notes are kept. These notes come from the app, not the AI, so they cost nothing and cannot be made up.
+
+**Places (since 5 Dec):** when you name a city, barangay, street, or landmark, the AI answers with a "findPlace" action carrying only the name. The app looks it up on OpenStreetMap's Nominatim (inside the Philippines only; just the place name is sent, never your location), glides the map there, and asks the same question again with the distances measured "from" that place. The second answer lists hazards within about 3 km and gets a **Show … on map** button. The app follows only one place per question, so the AI can never make it loop, and an unknown name gets a plain "I could not find … on the map." 
 
 **How it answers (since 4 Dec):** the proxy's fixed instructions tell Radar AI how to handle each kind of message: hazard questions from the data only (and "I cannot see it" rather than a guess), corrections (apologise, re-check, correct), thanks and small talk (one short sentence), feedback about the app (thank you, plus a **Send feedback** button that opens the feedback form; the app accepts only that fixed action), and off-topic questions (a polite refusal). "Latest report" means the newest reported hazard; the status summary is used only for questions about what was resolved or moderated.
 
 **Why the map centre, not your GPS:** you can pan to another area and ask about it. The 20-hazard cap and 6-message history keep the request small and cheap.
 
 ### 7.2 Modes
-- **Risk analysis:** summarise the danger nearby.
-- **Recommendations:** safety advice.
+The chips at the top are **Ask commuter** and **Safe detour**. The Risk analysis and Recommendations chips were removed on 5 Dec to save space; the "Area risk", "Top repairs", "Pedestrian tips" and "Fallen wire" quick prompts still use those modes, and a plain question gets the same answer.
 - **Safe detour:** answer, then offer a "Pick a destination for a safe route" button. The app adds that button itself; the AI cannot.
 - **Ask commuter:** a 3-question interview (how are you travelling, where to, did you see a hazard). Answers stay on the phone and are combined into one question at the end. If you say "Yes" to seeing a hazard, the app reminds you to open the pin and vote. **The chat never casts a vote itself.**
 
-**Tapping a mode chip asks right away (since 23 Nov).** Risk analysis, Recommendations, and Safe detour send a ready-made question for that mode at once, so a tap always gives an answer; Ask commuter starts the interview. Quick-prompt chips along the bottom set a mode and send a ready-made question.
+**Tapping a mode chip asks right away (since 23 Nov).** Safe detour sends a ready-made question for that mode at once, so a tap always gives an answer; Ask commuter starts the interview. Quick-prompt chips along the bottom set a mode and send a ready-made question.
 
 ### 7.3 Action buttons inside answers
-"Show pothole on map" and "Report a hazard" close the chat and then act. "Show on map" works only for incident ids that the app sent in that request, so the AI cannot point you at something you were never shown. Unknown action types are dropped.
+"Show pothole on map", "Show Cebu City on map", and "Report a hazard" close the chat and then act. "Show on map" works only for incident ids that the app sent in that request, so the AI cannot point you at something you were never shown. Unknown action types are dropped.
 
 ### 7.4 Messages you may see
 - "Radar AI is checking the map..." with a moving indicator while waiting.
@@ -412,7 +419,7 @@ The conversation survives closing the sheet and switching tabs, because the cont
    - **Red, semi-transparent, drawn on top:** the shortest route the router offered, when it passes within 30 m of a hazard. It is drawn on top (since 22 Nov) so both lines stay visible where they share a street. The proxy returns it as `direct` next to the chosen route, so you can see what the detour avoids.
    - When the shortest route is already safe, the proxy sends no `direct` route and only the green line shows.
    - When no route keeps clear, the one route is drawn **red**. Colors are fixed, so they look the same in light and dark mode.
-6. If no safe route exists, the panel says so plainly: "Warning: passes within 12 m of a High or Medium hazard. No safer route found." It never pretends the route is safe. Low hazards are not avoided (a small crack is not worth a long detour), so the line may cross a green pin. The panel sits under the filter chips so it never covers the legend, GPS chip, or buttons.
+6. If no safe route exists, the panel says so plainly: "Warning: passes within 12 m of a High or Medium hazard. No safer route found." It never pretends the route is safe. Low hazards are not avoided (a small crack is not worth a long detour), so the line may cross a green pin. The panel sits under the filter row so it never covers the legend, GPS chip, or buttons.
 7. **Reroute suggestion (since 3 Dec).** While a route is showing, the app checks it again when the hazards change. If a High or Medium hazard is now within 30 m of your route and a safer one exists, a panel says "Hazard on your route — safer detour available." with **Keep current** and **Switch route**. If the route is still safe, nothing happens.
 
 **Fallback without the proxy (since 3 Dec).** `FallbackDetourService` tries the proxy first. If the proxy is not configured, cannot be reached, or refuses (for example the 6-a-minute limit, or a timeout), the phone asks the public OSRM router directly (`OsrmDetourService`, with a second public server as a backup) and picks the safest route on the phone with the same 30 m rule, in up to two detour rounds (80 m, then 150 m, in 4 directions). It sends only coordinates: no sign-in token, user id, or note. Only "Pick a destination within 10 km." from the proxy is shown as is, because the fallback would refuse the same trip.
@@ -435,6 +442,8 @@ Low-risk hazards are not avoided on purpose: only High and Medium are sent. The 
 **Guest card (sage):** shown only to Level 1. "Sign in with Google" opens the Account sheet.
 
 **Profile card:** level, title, focus badge if any, **trust points (CTP)** on the right, a progress bar, and three numbers.
+
+**Interactive points bar (since 5 Dec):** every user sees the bar, including Sentinels and staff (a full bar with "Highest citizen level reached." or "City staff level."). It animates to the new value, shows how many points are left ("130 to go"), and a tap opens **Trust points**: reports filed × 10, reports resolved × 10, any other adjustment so the lines always add up, the total, and the three citizen levels with a tick on each one reached. The account sheet uses the same bar.
 - **CTP** are earned +10 when you publish a report and +10 when staff resolve one of your reports.
 - **Reports** = `reportsTotal`; **Resolved** = `reportsResolved`; **Accuracy** = resolved ÷ total, shown as a percent (0% when you have no reports).
 
@@ -530,7 +539,7 @@ After linking, `upgradeToCivicScout` raises you to Level 2, a green "Signed in w
 - **Level and title:** for example "Level 5" and "System Administrator".
 - **Your numbers:** trust points, reports, resolved, and accuracy.
 - **Your name** is shown here (it is no longer in the top bar).
-- **Progress:** for citizens, a progress bar and "40 / 50 points to Civic Scout" with what the next level needs. Sentinels see "Highest citizen level." Staff see "City staff level. Set by an admin." because staff levels are never earned with points.
+- **Progress:** the same tappable points bar as My Reports: "40 / 50 to Civic Scout · 10 to go" with what the next level needs. Sentinels see "Highest citizen level reached." Staff see "City staff level. Set by an admin." because staff levels are never earned with points.
 - **What you can do:** a plain list from `levelPrivileges()`:
 
 | Level | What the list says |

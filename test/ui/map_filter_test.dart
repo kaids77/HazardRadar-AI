@@ -138,7 +138,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('All 2'), findsOneWidget);
+    expect(find.text('High risk 1'), findsNothing);
+    await tester.tap(find.byTooltip('Filter reports'));
+    await tester.pumpAndSettle();
     expect(find.text('High risk 1'), findsOneWidget);
+    await tester.tap(find.text('High risk 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('High risk 1'), findsOneWidget);
+    expect(find.text('All 2'), findsNothing);
     expect(find.text('GPS ±6 m'), findsOneWidget);
     expect(find.text('New high-risk report'), findsNothing);
 

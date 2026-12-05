@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../models/chat.dart';
 import '../../models/incident.dart';
 import '../../services/chat_service.dart';
+import '../../services/place_search.dart';
 
 /// One-tap questions shown under the conversation.
 class QuickPrompt {
@@ -50,7 +51,16 @@ class CommuterInterview {
 
 /// Holds the conversation for the session, so closing and reopening the chat keeps it.
 class ChatController extends ChangeNotifier {
-  ChatController(this._service, {this.statusSummary});
+  ChatController(this._service, {this.statusSummary, this.findPlace, this.onPlaceFound});
+
+  /// Called as soon as a named place is found, so the map can move there behind the chat.
+  final ValueChanged<FoundPlace>? onPlaceFound;
+
+  /// Looks up a place the user named. Null turns place questions off.
+  final Future<FoundPlace?> Function(String place)? findPlace;
+
+  /// Live updates kept in the chat at most, so a busy city never floods it.
+  static const int maxUpdates = 5;
 
   /// Builds the city-wide report status sent with each question. Null sends none.
   /// A failure or a slow answer only leaves the status out; the question still goes.
@@ -124,6 +134,16 @@ class ChatController extends ChangeNotifier {
     if (question != null) {
       await send(question, incidents: incidents, around: around);
     }
+  }
+
+  /// Adds a live update from the app (a new report, a status change), not from the AI.
+  /// Older updates are dropped once there are more than [maxUpdates].
+  void notify(String text, {List<ChatAction> actions = const []}) {
+    if (text.trim().isEmpty) return;
+    _messages.add(ChatMessage.assistant(text, actions: actions, isUpdate: true));
+    final updates = [for (final m in _messages) if (m.isUpdate) m];
+    if (updates.length > maxUpdates) _messages.remove(updates.first);
+    notifyListeners();
   }
 
   /// Clears the current error message without resetting the conversation.
@@ -208,18 +228,49 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final reply = await _service.ask(
+      final status = await _status();
+      final turns = history.length > 6 ? history.sublist(history.length - 6) : history;
+      var reply = await _service.ask(
         trimmed,
         incidents: incidents,
         around: around,
-        history: history.length > 6 ? history.sublist(history.length - 6) : history,
+        history: turns,
         mode: _mode,
-        status: await _status(),
+        status: status,
       );
+      ShowPlace? shown;
+      final wanted = reply.actions.whereType<FindPlace>().firstOrNull;
+      final lookup = findPlace;
+      if (wanted != null && lookup != null) {
+        // The user named a place: find it, then ask again about the hazards around it.
+        final place = await lookup(wanted.place);
+        if (place == null) {
+          reply = ChatReply(
+            reply: 'I could not find "${wanted.place}" on the map. Try a city, barangay, or street name, '
+                'for example Mandaue City.',
+            actions: const [],
+          );
+        } else {
+          onPlaceFound?.call(place);
+          reply = await _service.ask(
+            trimmed,
+            incidents: incidents,
+            around: place.point,
+            history: turns,
+            mode: _mode,
+            status: status,
+            aroundName: place.name,
+          );
+          shown = ShowPlace(place.name, place.point);
+        }
+      }
       _messages.add(ChatMessage.assistant(
         reply.reply,
         actions: [
-          ...reply.actions,
+          ?shown,
+          // A second lookup is never chained; the app only follows one place per question.
+          for (final action in reply.actions)
+            if (action is! FindPlace) action,
           // The route itself is drawn by the app after the user picks a destination.
           if (_mode == ChatMode.detour) const PlanDetour(),
         ],

@@ -71,9 +71,15 @@ void main() {
 
     expect(find.text('Civic Scout'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
-    expect(find.text('120 / 250 to Neighborhood Sentinel'), findsOneWidget);
+    expect(find.text('120 / 250 to Neighborhood Sentinel · 130 to go'), findsOneWidget);
     expect(find.text('90%'), findsOneWidget);
     expect(find.text('Guest profile'), findsNothing);
+
+    // The bar is interactive: a tap shows where the points came from and the levels.
+    await tester.tap(find.byKey(const ValueKey('trust-points-bar')));
+    await tester.pumpAndSettle();
+    expect(find.text('Where your points come from'), findsOneWidget);
+    expect(find.text('Level 3 · Neighborhood Sentinel'), findsOneWidget);
   });
 
   testWidgets('a guest sees the sign-in card', (tester) async {

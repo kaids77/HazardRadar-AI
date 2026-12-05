@@ -587,6 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
             detour: _s.detour,
             settings: _s.settings,
             transparency: _s.transparency,
+            places: _s.places,
             onReport: _openReport,
             onUpgrade: () => _openAccount(profile, reason: UpgradeReason.vote),
           ),

@@ -29,6 +29,7 @@ import 'services/transparency_repository.dart';
 import 'services/triage_service.dart';
 import 'services/user_admin_repository.dart';
 import 'services/vote_repository.dart';
+import 'services/place_search.dart';
 import 'theme/app_theme.dart';
 import 'ui/common/pull_to_refresh.dart';
 import 'ui/home/home_screen.dart';
@@ -94,6 +95,7 @@ Future<void> main() async {
         avatarPicker: ImageAvatarPicker(),
         transparency: FirestoreTransparencyRepository(),
         transparencySync: TransparencySync(),
+        places: NominatimPlaceSearch(),
       ),
     ),
   );

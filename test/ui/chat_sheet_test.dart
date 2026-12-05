@@ -27,6 +27,7 @@ class _Chat implements ChatService {
     List<ChatTurn> history = const [],
     ChatMode? mode,
     ReportStatusSummary? status,
+    String? aroundName,
   }) async =>
       const ChatReply(
         reply: 'Avoid the sparking wire ahead.',

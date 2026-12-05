@@ -92,6 +92,9 @@ class _ChatSheetState extends State<ChatSheet> {
       OpenFeedback() => 'Send feedback',
       PlanDetour() => 'Pick a destination for a safe route',
       ShowOnMap(:final incidentId) => 'Show ${_categoryOf(incidentId)} on map',
+      ShowPlace(:final name) => 'Show $name on map',
+      // Handled by the controller and never stored on a message.
+      FindPlace(:final place) => 'Find $place',
     };
   }
 
@@ -142,7 +145,7 @@ class _ChatSheetState extends State<ChatSheet> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
-                    for (final mode in ChatMode.values)
+                    for (final mode in const [ChatMode.commuter, ChatMode.detour])
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
@@ -311,7 +314,22 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(message.text, style: Theme.of(context).textTheme.bodyLarge);
+    final Widget text = message.isUpdate
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.notifications_active_outlined, size: 14, color: context.palette.ink),
+                  const SizedBox(width: 4),
+                  Text('Live update', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.palette.ink)),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(message.text, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+          )
+        : Text(message.text, style: Theme.of(context).textTheme.bodyLarge);
     if (message.fromUser) {
       return Align(
         alignment: Alignment.centerRight,

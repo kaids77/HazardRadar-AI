@@ -53,22 +53,22 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
 9. **Map center:** it centers on you at zoom 15. With GPS off it shows Mandaue City, and the chip says "GPS off · showing Mandaue City".
 10. **Your dot:** a small dark dot with a light ring marks your position. It follows you as you walk. There is no accuracy circle; the GPS chip shows the accuracy ("GPS ±12 m").
 11. **Pins:** round pins are colored by risk. Rounded number blocks are clusters, colored by their highest risk. Tapping one zooms in.
-11a. **Moving the map:** pinch or scroll to zoom. The map does not rotate. Camera moves (search, chips, recenter) glide instead of jumping.
+11a. **Moving the map:** pinch or scroll to zoom. The map does not rotate. Camera moves (search, filter, recenter) glide instead of jumping.
 12. **Search:** type `high risk`, `High`, `medium`, `pothole high`, `in progress`, `verified`, part of an `HZD-` id, or a word from a summary.
     - About 0.6 s after you stop typing, the map moves to the matches.
     - No match shows a red "No matching hazards on the map."
     - `low` should not match the word "slow".
     - The **×** in the field clears the search.
-13. **Filter chips:** All, High risk and each category show counts. Tapping one also moves the map to those pins. "All" with an empty search doesn't move the map.
+13. **Filter dropdown:** one button ("All 8") opens a list of All, High risk and each category, with counts. Choosing one also moves the map to those pins. "All" with an empty search doesn't move the map.
 14. **Map controls:** a legend, the GPS chip, the **Recenter on me** button and the **Safe walking route** button. There are no zoom buttons.
     - Recenter should glide to you at zoom 16.
-14a. **Ask Radar AI** sits below the filter chips.
+14a. **Ask Radar AI** sits on the right of the filter dropdown.
 15. **Banners:** the red "High-risk hazard nearby" banner appears within 100 m of a High pin. "New high-risk report" appears when someone files a new High report while you watch.
 16. **Pan far out:** the map should stop at the Philippines border.
 17. **Load error (only if it happens):** a red "Could not load hazards. Tap to try again." label. In debug builds a box under it shows the full error, with a copy icon ("Error copied." in green).
 
 ## D. Hazard sheet
-18. **Open a pin:** the sheet opens at 42% with pill badges (risk, `HZD-… · status`, Verified), category, distance and the AI summary.
+18. **Open a pin:** the sheet opens at 42% with pill badges (risk, `HZD-… · status`, Verified), category, distance with the report date ("91 m away · Reported 23 Nov 2026 10:36 PHT") and the AI summary.
 18a. **Copy reference:** the copy icon next to the `HZD-…` badge copies the reference.
 19. **Expand:** swipe up or tap "Swipe up for photo proof and voting". Check that the photo, note, recommended action and vote tally show.
 19a. **Full-screen photo:** tap the photo. It opens full screen; pinch to zoom, and close with the × ("Close photo").
@@ -95,7 +95,7 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
 
 ## F. Ask Radar AI
 30. **Open chat:** tap "Ask Radar AI".
-31. **Modes:** try Risk analysis, Recommendations, Safe detour and Ask commuter (the 3-question interview). Tapping a mode chip asks right away.
+31. **Modes:** try Ask commuter (the 3-question interview) and Safe detour. Tapping a mode chip asks right away. Risk analysis and Recommendations no longer have chips; the quick prompts and plain questions cover them.
     - While the AI works, "Radar AI is checking the map..." shows with a moving indicator.
 32. **Quick prompts:** tap the chips along the bottom.
     - **Report status** asks how many reports are active, in progress, resolved and quarantined. The answer should match the map and My Reports > Report transparency.
@@ -106,6 +106,9 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
     - Say "that's wrong": it apologizes, re-checks, and corrects itself.
     - Say "thanks" or "hi": one short friendly sentence, no hazard list.
     - Say something about the app itself (a bug or an idea): it thanks you and shows a **Send feedback** button that opens the feedback form.
+    - "What is the latest verified / fixed / fake report?" names the newest verified report, the newest one the city resolved, and the newest one hidden as fixed or fake, with HZD reference and date.
+    - "Any hazards in Cebu City?": the map glides to Cebu City behind the chat, and the answer lists the hazards within about 3 km of it, with a **Show Cebu City on map** button. An unknown name gets "I could not find … on the map."
+32c. **Live updates:** keep the chat open while someone files a report, votes one to verified, starts or resolves one in Dispatch, or quarantines one. A note marked **Live update** appears in the chat (the newest 5 are kept), with a "Show … on map" button when the report is still on the map.
 32a. **Copy reply:** the copy icon under a reply copies it. A green "Reply copied." appears.
 33. **Action buttons:** tap "Show … on map" and "Report a hazard".
 34. **Reset:** try the restart icon ("Start over") and the close icon.
@@ -118,7 +121,7 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
     - **Red** line (semi-transparent, on top so both stay visible): the shortest way, shown only when it passes within 30 m of a hazard. The key reads "Passes a hazard".
     - If the shortest way is already safe, there is one green line only.
     - If no street avoids the hazards, there is one red line and the panel says "Warning: passes within X m of a High or Medium hazard. No safer route found." Low hazards are not avoided, so a route can pass over a green pin.
-    - The route panel sits under the filter chips, so it never covers the legend, the GPS chip, or the map buttons.
+    - The route panel sits under the filter row, so it never covers the legend, the GPS chip, or the map buttons.
     - Clear route removes the line.
 37a. **Reroute suggestion:** with a route showing, if a High or Medium hazard ends up within 30 m of it, a panel says "Hazard on your route — safer detour available." with **Keep current** and **Switch route**.
 37b. **Fallback:** with the proxy unreachable, a route is still drawn. The app asked the public router directly (it sends only coordinates).
@@ -130,7 +133,7 @@ Run the commands from the project folder (the one with `pubspec.yaml`). `adb` is
     - More than 6 routes a minute no longer shows "Too many route requests": the proxy refuses, and the app quietly asks the public router instead.
 
 ## H. My Reports
-39. **Cards:** a guest card (Level 1 only), a profile card with trust points and a progress bar, and the Reports / Resolved / Accuracy numbers.
+39. **Cards:** a guest card (Level 1 only), a profile card with trust points and a progress bar, and the Reports / Resolved / Accuracy numbers. The bar fills with a short animation and shows "… to go". Tap it (every level, staff too) for **Trust points**: points from reports filed and resolved, the total, and the three citizen levels with ticks on the ones reached.
 40. **Filters:** the filter chips with counts, a search box ("Filter by HZD reference, category, or summary") with a clear button, and your report cards.
     - Each card shows the time, the status and, once assigned, the crew. Tap a card to open its hazard sheet.
     - A card whose status, crew or note changed since you last looked carries an **Updated** pill.

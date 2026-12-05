@@ -36,7 +36,8 @@ Future<void> showPrivacyPolicySheet(BuildContext context) => _showDocSheet(
           heading: 'Radar AI & routing privacy',
           body: 'Questions to Radar AI include only nearby hazard categories, risk levels, and summaries—never '
               'private reporter notes or personal contact details. Walking routes use OpenStreetMap/OSRM '
-              'through an authenticated proxy.',
+              'through an authenticated proxy. When you ask about a named place, only that place name is '
+              'sent to OpenStreetMap Nominatim to find it on the map.',
         ),
       ],
     );
