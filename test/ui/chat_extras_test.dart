@@ -28,6 +28,7 @@ class _Recorder implements ChatService {
     List<ChatTurn> history = const [],
     ChatMode? mode,
     ReportStatusSummary? status,
+    String? aroundName,
   }) async {
     asked.add((message: message, history: history, mode: mode));
     statuses.add(status);
@@ -156,7 +157,7 @@ void main() {
     expect(find.byTooltip('Start over'), findsOneWidget);
   });
 
-  testWidgets('tapping Risk analysis, Recommendations, or Safe detour immediately asks Radar AI', (tester) async {
+  testWidgets('only Ask commuter and Safe detour have chips; Safe detour asks right away', (tester) async {
     final service = _Recorder();
     final chat = ChatController(service);
     await tester.pumpWidget(
@@ -166,15 +167,9 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Risk analysis'));
-    await tester.pumpAndSettle();
-    expect(service.asked.last.mode, ChatMode.analysis);
-    expect(find.text('Answer 1'), findsOneWidget);
-
-    await tester.tap(find.text('Recommendations'));
-    await tester.pumpAndSettle();
-    expect(service.asked.last.mode, ChatMode.recommendations);
-    expect(find.text('Answer 2'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Risk analysis'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Recommendations'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Ask commuter'), findsOneWidget);
 
     await tester.tap(find.text('Safe detour'));
     await tester.pumpAndSettle();

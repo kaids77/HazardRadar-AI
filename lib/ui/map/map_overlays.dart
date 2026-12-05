@@ -72,9 +72,10 @@ class _MapSearchFieldState extends State<MapSearchField> {
   }
 }
 
-/// Horizontally scrolling filter chips with live counts.
-class MapFilterChips extends StatelessWidget {
-  const MapFilterChips({super.key, required this.incidents, required this.selected, required this.onSelected});
+/// One compact dropdown for the map filters, with live counts. It shows only the
+/// chosen filter ("All 8"), so the filters take one small button on a phone screen.
+class MapFilterMenu extends StatelessWidget {
+  const MapFilterMenu({super.key, required this.incidents, required this.selected, required this.onSelected});
 
   final List<Incident> incidents;
   final MapFilter selected;
@@ -83,21 +84,41 @@ class MapFilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final counts = countMapFilters(incidents);
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final chip in MapFilter.chips)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                label: Text('${chip.label} ${counts[chip.key] ?? 0}'),
-                selected: chip == selected,
-                onSelected: (_) => onSelected(chip),
-              ),
+    // The same teal fill and light text as a selected chip, from the chip theme.
+    final chipTheme = Theme.of(context).chipTheme;
+    final fill = chipTheme.selectedColor ?? Theme.of(context).colorScheme.primary;
+    final ink = chipTheme.secondaryLabelStyle?.color ?? Theme.of(context).colorScheme.onPrimary;
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(color: ink, fontWeight: FontWeight.w600);
+    return PopupMenuButton<MapFilter>(
+      tooltip: 'Filter reports',
+      initialValue: selected,
+      onSelected: onSelected,
+      position: PopupMenuPosition.under,
+      shape: const RoundedRectangleBorder(borderRadius: AppTheme.radiusMd),
+      itemBuilder: (context) => [
+        for (final chip in MapFilter.chips)
+          PopupMenuItem(
+            value: chip,
+            child: Row(
+              children: [
+                Expanded(child: Text('${chip.label} ${counts[chip.key] ?? 0}')),
+                if (chip == selected) Icon(Icons.check, size: 18, color: context.palette.ink),
+              ],
             ),
-        ],
+          ),
+      ],
+      child: Container(
+        decoration: BoxDecoration(color: fill, borderRadius: AppTheme.radiusMd),
+        padding: const EdgeInsets.only(left: 10, right: 4, top: 6, bottom: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.filter_list, size: 16, color: ink),
+            const SizedBox(width: 4),
+            Text('${selected.label} ${counts[selected.key] ?? 0}', style: style),
+            Icon(Icons.arrow_drop_down, size: 20, color: ink),
+          ],
+        ),
       ),
     );
   }

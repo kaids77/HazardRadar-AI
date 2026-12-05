@@ -283,6 +283,33 @@ void main() {
     expect(find.text('0 m away'), findsOneWidget);
   });
 
+  testWidgets('the report date sits under the title, not in the details line', (tester) async {
+    await _open(
+      tester,
+      tier: 2,
+      incident: Incident(
+        id: 'inc-3',
+        category: 'Electrical',
+        riskLevel: 'High',
+        aiSummary: 'Exposed live wires.',
+        latitude: 10.3236,
+        longitude: 123.9322,
+        netVotes: 0,
+        reporterUid: 'reporter',
+        // 10:36 in Philippine time (UTC+8).
+        createdAt: DateTime.utc(2026, 11, 23, 2, 36),
+        photoBytes: 109 * 1024,
+      ),
+    );
+
+    expect(find.text('0 m away'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('incident-reported-at'))).data,
+      ' · Reported 23 Nov 2026 10:36 PHT',
+    );
+    expect(find.text('10.32360, 123.93220 · 109 KB photo'), findsOneWidget);
+  });
+
   testWidgets('a tier 2 user votes with weight 1', (tester) async {
     final votes = await _open(tester, tier: 2);
 

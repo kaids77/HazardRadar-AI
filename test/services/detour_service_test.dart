@@ -292,6 +292,7 @@ class _Echo implements ChatService {
     List<ChatTurn> history = const [],
     ChatMode? mode,
     ReportStatusSummary? status,
+    String? aroundName,
   }) async =>
       const ChatReply(reply: 'Avoid the wire on Lopez Jaena.', actions: []);
 }

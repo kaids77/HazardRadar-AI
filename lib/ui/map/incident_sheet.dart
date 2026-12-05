@@ -315,9 +315,20 @@ class _IncidentSheetState extends State<IncidentSheet> {
             incident.category,
             style: TextStyle(fontFamily: 'DMSerifDisplay', fontSize: 28, color: context.palette.ink),
           ),
-          FutureBuilder<double?>(
-            future: _distance,
-            builder: (context, snapshot) => Text(_distanceLabel(snapshot.data), style: textTheme.bodySmall),
+          // Distance, then when it was reported, right under the title.
+          Wrap(
+            children: [
+              FutureBuilder<double?>(
+                future: _distance,
+                builder: (context, snapshot) => Text(_distanceLabel(snapshot.data), style: textTheme.bodySmall),
+              ),
+              if (incident.createdAt != null)
+                Text(
+                  ' · Reported ${formatPhilippineTime(incident.createdAt!, withYear: true)}',
+                  key: const ValueKey('incident-reported-at'),
+                  style: textTheme.bodySmall,
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           Container(

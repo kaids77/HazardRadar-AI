@@ -151,14 +151,12 @@ class EvidenceDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final mono = textTheme.bodySmall?.copyWith(fontFamily: 'monospace');
-    final created = incident.createdAt;
     final bytes = incident.photoBytes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           '${incident.latitude.toStringAsFixed(5)}, ${incident.longitude.toStringAsFixed(5)}'
-          '${created == null ? '' : ' · ${formatPhilippineTime(created)}'}'
           '${bytes == null ? '' : ' · ${(bytes / 1024).toStringAsFixed(0)} KB photo'}',
           style: mono,
         ),

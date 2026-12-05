@@ -19,7 +19,8 @@ abstract interface class ChatService {
   /// Asks about the hazards around [around]. [history] is the recent conversation
   /// (at most [ProxyChatService.maxHistoryTurns]), sent as context. [status] carries the
   /// city-wide counts per report status and the newest resolved or moderated reports.
-  /// Throws [ChatUnavailable] on failure.
+  /// [aroundName] names [around] when it is a place the user asked about rather than
+  /// where they are, for example "Cebu City". Throws [ChatUnavailable] on failure.
   Future<ChatReply> ask(
     String message, {
     required List<Incident> incidents,
@@ -27,6 +28,7 @@ abstract interface class ChatService {
     List<ChatTurn> history = const [],
     ChatMode? mode,
     ReportStatusSummary? status,
+    String? aroundName,
   });
 }
 
@@ -42,6 +44,9 @@ class ProxyChatService implements ChatService {
   /// than the nearest ones, so Radar AI can answer "what was reported last?".
   static const int newestAlwaysSent = 5;
 
+  /// How many of the newest verified reports are always sent, for "what was verified last?".
+  static const int newestVerifiedAlwaysSent = 2;
+
   final ProxyClient _proxy;
 
   @override
@@ -52,6 +57,7 @@ class ProxyChatService implements ChatService {
     List<ChatTurn> history = const [],
     ChatMode? mode,
     ReportStatusSummary? status,
+    String? aroundName,
   }) async {
     final trimmed = message.trim();
     if (trimmed.isEmpty) throw const ChatUnavailable('Type a question first.');
@@ -60,11 +66,12 @@ class ProxyChatService implements ChatService {
     }
 
     final nearest = chatIncidents(incidents, around,
-        limit: maxIncidents, newest: newestAlwaysSent, mentionedIn: trimmed);
+        limit: maxIncidents, newest: newestAlwaysSent, newestVerified: newestVerifiedAlwaysSent, mentionedIn: trimmed);
+    final from = aroundName == null || aroundName.trim().isEmpty ? 'user' : aroundName.trim();
     const distance = Distance();
     String summaryWithDistance(Incident incident) {
       final meters = distance.as(LengthUnit.Meter, around, LatLng(incident.latitude, incident.longitude)).round();
-      final away = meters < 1000 ? '${meters}m from user' : '${(meters / 1000).toStringAsFixed(1)}km from user';
+      final away = meters < 1000 ? '${meters}m from $from' : '${(meters / 1000).toStringAsFixed(1)}km from $from';
       return '[$away] ${incident.aiSummary}';
     }
 
@@ -82,6 +89,8 @@ class ProxyChatService implements ChatService {
               'category': incident.category,
               'riskLevel': incident.riskLevel,
               'status': incident.status,
+              'verified': incident.isVerified,
+              'netVotes': incident.netVotes,
               'aiSummary': summaryWithDistance(incident),
               if (incident.createdAt != null) 'reportedAt': formatPhilippineTime(incident.createdAt!, withYear: true),
             },
@@ -119,13 +128,14 @@ List<Incident> nearestIncidents(List<Incident> incidents, LatLng around, {requir
 
 /// What the chat sends: the [limit] incidents closest to [around], except that some
 /// are always included (they replace the farthest of the nearest): any incident whose
-/// HZD reference appears in [mentionedIn], then the [newest] most recently reported.
-/// Sorted nearest first.
+/// HZD reference appears in [mentionedIn], then the [newest] most recently reported,
+/// then the [newestVerified] most recently reported verified ones. Sorted nearest first.
 List<Incident> chatIncidents(
   List<Incident> incidents,
   LatLng around, {
   required int limit,
   required int newest,
+  int newestVerified = 0,
   String mentionedIn = '',
 }) {
   final asked = {
@@ -136,7 +146,8 @@ List<Incident> chatIncidents(
   final byTime = [for (final i in incidents) if (i.createdAt != null) i]
     ..sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
   final mustKeep = <Incident>[];
-  for (final i in [...mentioned, ...byTime.take(newest)]) {
+  final verified = byTime.where((i) => i.isVerified).take(newestVerified);
+  for (final i in [...mentioned, ...byTime.take(newest), ...verified]) {
     if (mustKeep.length < limit && !mustKeep.any((k) => k.id == i.id)) mustKeep.add(i);
   }
   final keepIds = {for (final i in mustKeep) i.id};

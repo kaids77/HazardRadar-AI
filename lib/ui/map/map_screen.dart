@@ -18,11 +18,13 @@ import '../../services/chat_service.dart';
 import '../../services/detour_service.dart';
 import '../../services/incident_repository.dart';
 import '../../services/location_service.dart';
+import '../../services/place_search.dart';
 import '../../services/transparency_repository.dart';
 import '../../services/vote_repository.dart';
 import '../../theme/app_theme.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_sheet.dart';
+import '../chat/live_updates.dart';
 import '../common/feedback.dart';
 import '../settings/settings_info_sheets.dart' show showFeedbackSheet;
 import 'incident_sheet.dart';
@@ -47,6 +49,7 @@ class MapScreen extends StatefulWidget {
     this.onReport,
     this.detour,
     this.transparency,
+    this.places,
   });
 
   final IncidentRepository incidents;
@@ -70,6 +73,9 @@ class MapScreen extends StatefulWidget {
   /// The public transparency log, so Radar AI can answer resolved and quarantined questions.
   final TransparencyRepository? transparency;
 
+  /// Finds a city or place the user names to Radar AI. Null turns place questions off.
+  final PlaceSearch? places;
+
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
@@ -88,6 +94,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
   /// always sees newly resolved or quarantined reports immediately.
   List<TransparencyEntry> _recentTransparency = const [];
 
+  /// How many transparency entries the map watches, so the newest resolved and the newest
+  /// quarantined report can both be found even when one kind is busier than the other.
+  static const int _watchedLogSize = 30;
+
+  /// The last map and log snapshots, to post live updates in Radar AI's chat.
+  /// Null until the first snapshot arrives, which never posts updates.
+  Map<String, Incident>? _chatBaseline;
+  Set<String>? _chatLogSeen;
+
   LatLng? _center;
   LocationFix? _fix;
 
@@ -96,6 +111,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
   /// cluster [MarkerLayer] instead of the entire [MapScreen] and overlays.
   final ValueNotifier<double> _clusterZoom = ValueNotifier<double>(_initialZoom);
   static const double _initialZoom = 15;
+
+  /// Zoom for a place Radar AI found: a city or district fits on screen.
+  static const double _placeZoom = 14;
 
   /// High hazards already announced as nearby. The map stays alive in the home
   /// IndexedStack, so this lasts for the session and each hazard alerts once.
@@ -279,35 +297,40 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
     setState(() => _suggestedRoute = null);
   }
 
-  /// Active and in-progress counts from the loaded pins, plus resolved and quarantined
-  /// totals and the newest entries from the public transparency log.
+  /// Active and in-progress counts from the loaded pins, resolved and quarantined totals,
+  /// the newest log entries, and the newest verified, resolved, and quarantined reports.
+  /// Built from the live streams at the moment of each question, so it is always current.
   Future<ReportStatusSummary> _statusSummary() async {
-    final active = _latest.where((i) => i.status == Incident.statusActive).length;
-    final inProgress = _latest.where((i) => i.status == Incident.statusInProgress).length;
     final log = widget.transparency;
-    if (log == null) return ReportStatusSummary(active: active, inProgress: inProgress);
+    if (log == null) return ReportStatusSummary.fromLive(incidents: _latest, log: const []);
     var recent = _recentTransparency;
     try {
       if (recent.isEmpty) {
-        recent = await log.watchRecent(limit: ReportStatusSummary.maxRecent).first;
+        recent = await log.watchRecent(limit: _watchedLogSize).first;
         _recentTransparency = recent;
       }
       final counts = await log.counts();
-      return ReportStatusSummary(
-        active: active,
-        inProgress: inProgress,
+      return ReportStatusSummary.fromLive(
+        incidents: _latest,
+        log: recent,
         resolved: counts.resolved,
         quarantined: counts.quarantined,
-        recent: recent,
       );
     } on Object {
-      return ReportStatusSummary(
-        active: active,
-        inProgress: inProgress,
+      return ReportStatusSummary.fromLive(
+        incidents: _latest,
+        log: recent,
         resolved: recent.isEmpty ? null : recent.where((e) => e.isResolved).length,
         quarantined: recent.isEmpty ? null : recent.where((e) => e.kind == TransparencyEntry.kindQuarantined).length,
-        recent: recent,
       );
+    }
+  }
+
+  void _postUpdates(List<LiveUpdate> updates) {
+    final chat = _chat;
+    if (chat == null) return;
+    for (final update in updates) {
+      chat.notify(update.text, actions: [if (update.incidentId != null) ShowOnMap(update.incidentId!)]);
     }
   }
 
@@ -316,7 +339,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final chat = widget.chat;
-    if (chat != null) _chat = ChatController(chat, statusSummary: _statusSummary);
+    if (chat != null) {
+      _chat = ChatController(
+        chat,
+        statusSummary: _statusSummary,
+        findPlace: widget.places?.find,
+        // Move the map to the place right away; the chat sheet slides down to show it.
+        onPlaceFound: (place) {
+          if (mounted) _animateMove(place.point, _placeZoom);
+        },
+      );
+    }
     _subscribe();
     // Start following the commuter only after the first fix request finishes, so the two
     // permission prompts never overlap. Always listen so a later GPS lock updates the map.
@@ -354,9 +387,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
     if (_loadError) setState(() => _loadError = false);
     final log = widget.transparency;
     if (log != null) {
-      _transparencySub = log.watchRecent(limit: ReportStatusSummary.maxRecent).listen(
+      _transparencySub = log.watchRecent(limit: _watchedLogSize).listen(
         (entries) {
-          if (mounted) _recentTransparency = entries;
+          if (!mounted) return;
+          _recentTransparency = entries;
+          _postUpdates(logUpdates(_chatLogSeen, entries));
+          _chatLogSeen = {...?_chatLogSeen, for (final e in entries) logKey(e)};
         },
         onError: (_) {},
       );
@@ -381,7 +417,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
     });
   }
 
-  /// Moves the camera to the pins that match the search text and filter chip. A single
+  /// Moves the camera to the pins that match the search text and filter. A single
   /// match is centered at street zoom. Nothing happens for "All" with an empty search.
   void _flyToMatches() {
     if (_filter == MapFilter.all && _query.trim().isEmpty) return;
@@ -592,6 +628,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
       }
       _seen = {...?seen, for (final incident in incidents) incident.id};
     });
+    _postUpdates(incidentUpdates(_chatBaseline, incidents));
+    _chatBaseline = {for (final incident in incidents) incident.id: incident};
     _checkActiveRouteSafety();
   }
 
@@ -681,6 +719,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
         unawaited(showFeedbackSheet(context));
       case PlanDetour():
         _startDetour();
+      case ShowPlace(:final point):
+        _animateMove(point, _placeZoom);
+      case FindPlace():
+        break;
       case ShowOnMap(:final incidentId):
         final incident = _latest.where((i) => i.id == incidentId).firstOrNull;
         if (incident != null) _focus(incident);
@@ -840,21 +882,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
               children: [
                 MapSearchField(onChanged: _onSearchChanged),
                 const SizedBox(height: 8),
-                MapFilterChips(
-                  incidents: _latest,
-                  selected: _filter,
-                  onSelected: (filter) {
-                    setState(() => _filter = filter);
-                    _flyToMatches();
-                  },
+                // The filter dropdown and the Radar AI button share one row.
+                Row(
+                  children: [
+                    MapFilterMenu(
+                      incidents: _latest,
+                      selected: _filter,
+                      onSelected: (filter) {
+                        setState(() => _filter = filter);
+                        _flyToMatches();
+                      },
+                    ),
+                    const Spacer(),
+                    if (_chat != null) _RadarButton(onPressed: _openChat),
+                  ],
                 ),
-                if (_chat != null) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _RadarButton(onPressed: _openChat),
-                  ),
-                ],
                 if (_pickingDestination || _routing || _route != null) ...[
                   const SizedBox(height: 8),
                   _routePanel(),
@@ -944,7 +986,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver, Tick
   }
 
   /// The route status block: picking a destination, planning, or the planned route.
-  /// Shown under the filter chips, so it never covers the legend or the map buttons.
+  /// Shown under the filter row, so it never covers the legend or the map buttons.
   Widget _routePanel() => _RoutePanel(
         text: _routing
             ? 'Finding a safe walking route...'
@@ -1214,7 +1256,7 @@ class _RoutePanel extends StatelessWidget {
       );
 }
 
-/// Rounded sage button below the filter chips on the right side.
+/// Rounded sage button on the right of the filter dropdown.
 class _RadarButton extends StatelessWidget {
   const _RadarButton({required this.onPressed});
 

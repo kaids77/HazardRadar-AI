@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../../models/user_profile.dart';
 import '../../services/account_linker.dart';
-import '../../services/level_policy.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../common/feedback.dart';
 import '../common/google_logo.dart';
+import '../common/trust_points_bar.dart';
 
 /// Why the upgrade prompt opened. Changes only the first line of text.
 enum UpgradeReason { manual, vote, reportLimit }
@@ -139,8 +139,6 @@ class _AccountSheetState extends State<AccountSheet> {
   List<Widget> _linked(TextTheme textTheme) {
     final profile = widget.profile;
     final name = profile.displayName?.trim();
-    final progress = LevelPolicy.progress(profile);
-    final target = progress.target;
     return [
       if (name != null && name.isNotEmpty) ...[
         Text(name, style: textTheme.titleMedium),
@@ -159,26 +157,7 @@ class _AccountSheetState extends State<AccountSheet> {
         ],
       ),
       const SizedBox(height: 16),
-      if (target != null) ...[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            height: 8,
-            child: LinearProgressIndicator(
-              value: progress.fraction,
-              backgroundColor: context.palette.sage,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text('${profile.ctp} / $target points to ${progress.nextTitle}', style: textTheme.bodyMedium),
-        if (progress.hint != null) Text(progress.hint!, style: textTheme.bodySmall),
-      ] else
-        Text(
-          profile.isStaff ? 'City staff level. Set by an admin.' : 'Highest citizen level.',
-          style: textTheme.bodyMedium,
-        ),
+      TrustPointsBar(profile: profile),
       const SizedBox(height: 16),
       Text('What you can do', style: textTheme.titleMedium),
       const SizedBox(height: 8),

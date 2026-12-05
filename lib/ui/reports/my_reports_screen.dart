@@ -18,6 +18,7 @@ import '../common/status_style.dart';
 import '../common/sub_tab_bar.dart';
 import '../map/incident_evidence.dart';
 import '../map/risk_style.dart';
+import '../common/trust_points_bar.dart';
 import 'transparency_section.dart';
 
 enum ReportFilter { all, active, inProgress, resolved }
@@ -499,7 +500,6 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress = LevelPolicy.progress(profile);
     final textTheme = Theme.of(context).textTheme;
     return Container(
       decoration: BoxDecoration(
@@ -539,23 +539,8 @@ class _ProfileCard extends StatelessWidget {
               ),
             ],
           ),
-          if (progress.target != null) ...[
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                height: 8,
-                child: LinearProgressIndicator(
-                  value: progress.fraction,
-                  backgroundColor: context.palette.sage,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text('${profile.ctp} / ${progress.target} to ${progress.nextTitle}', style: textTheme.bodySmall),
-            if (progress.hint != null) Text(progress.hint!, style: textTheme.bodySmall),
-          ],
+          const SizedBox(height: 12),
+          TrustPointsBar(profile: profile),
           const SizedBox(height: 12),
           Row(
             children: [
